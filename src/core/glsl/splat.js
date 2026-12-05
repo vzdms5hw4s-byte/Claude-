@@ -1,6 +1,9 @@
 // Deeltjes-splat: projecteert een deeltje op twee momenten (sluiter open/dicht) en tekent een
 // energie-behoudende streep (bewegingsonscherpte) met gauss- of bokeh-profiel (scherptediepte).
-// Modus POINT (gl.POINTS, goedkoop) of QUAD (instanced quads, voor grote zachte sprites).
+// Modus POINT (gl.POINTS, goedkoop), QUAD (instanced quads, voor grote zachte sprites) of
+// STREAK (instanced quads langs de bewegingsrichting, voor lange lichtsporen; SPLAT_TAIL = staartfade).
+// SPLAT_CHAIN (met STREAK): segment = blok ⊗ gauss langs de as, zodat aaneengesloten segmenten naadloos optellen
+// tot één gladde lijn (geen 'kraaltjes' op de verbindingen); altijd gaussisch onscherp.
 import * as THREE from 'three';
 
 export function splatUniforms() {
@@ -71,6 +74,9 @@ void splatEmit(Splat S, float rWorld, vec3 energy) {
   float sigma = sqrt(rPx * rPx * 0.25 + uMinSigma * uMinSigma);
   float bR = 0.5 * coc;
   float bokeh = smoothstep(2.0 * sigma, 4.0 * sigma, bR);
+#ifdef SPLAT_CHAIN
+  bokeh = 0.0;
+#endif
   vec2 d = S.s1 - S.s0;
   float len = length(d);
   vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
@@ -78,20 +84,33 @@ void splatEmit(Splat S, float rWorld, vec3 energy) {
   float rad = mix(sqrt(sigma * sigma + bR * bR * 0.25), bR + 0.5, bokeh);
   float support = mix(2.8 * rad, rad + 1.0, bokeh);
   float size = 2.0 * (hl + support) + 1.0;
+#ifdef SPLAT_STREAK
+  hl = min(hl, 0.75 * uRes.x);
+#else
   if (size > uMaxSize) {
     float k = (uMaxSize - 1.0) / (size - 1.0);
     hl *= k; support *= k; rad *= k; size = uMaxSize;
   }
+#endif
+#ifdef SPLAT_CHAIN
+  float area = max(2.0 * hl, 1e-3) * 2.5066283 * rad;
+#else
   float areaG = 6.2831853 * rad * rad + 2.0 * hl * 2.5066283 * rad;
   float areaD = 3.14159265 * rad * rad + 4.0 * hl * rad;
   float area = mix(areaG, areaD, bokeh);
+#endif
   vec2 c = 0.5 * (S.s0 + S.s1);
   vec2 edge = 0.5 * uRes - abs(c);
   float ef = clamp(min(edge.x, edge.y) / max(0.5 * size, 1.0) + 0.2, 0.0, 1.0);
   vColor = energy / max(area, 1e-4) * ef;
   vSeg = vec4(dir, hl, rad);
   vBokeh = bokeh;
-#ifdef SPLAT_QUAD
+#if defined(SPLAT_STREAK)
+  vec2 perp = vec2(-dir.y, dir.x);
+  vec2 corner = dir * position.x * (hl + support) + perp * position.y * support;
+  vSprite = corner;
+  gl_Position = vec4((c + corner) / (0.5 * uRes), S.zndc, 1.0);
+#elif defined(SPLAT_QUAD)
   vec2 corner = position.xy * 0.5 * size;
   vSprite = corner;
   gl_Position = vec4((c + corner) / (0.5 * uRes), S.zndc, 1.0);
@@ -108,20 +127,34 @@ in vec3 vColor;
 in vec4 vSeg;
 in vec2 vSprite;
 in float vBokeh;
+// erf-benadering (tanh-vorm, fout < 1e-3)
+float erfa(float x) { x = clamp(x, -4.0, 4.0); return tanh(1.1283792 * x * (1.0 + 0.0894 * x * x)); }
 // Geeft de splat-intensiteit (lineaire HDR) voor dit fragment
 vec3 splatShade() {
-#ifdef SPLAT_QUAD
+#if defined(SPLAT_QUAD) || defined(SPLAT_STREAK)
   vec2 p = vSprite;
 #else
   vec2 p = (gl_PointCoord - 0.5) * vSprite.x;
   p.y = -p.y;
+#endif
+#ifdef SPLAT_CHAIN
+  float ta = dot(p, vSeg.xy), qp = dot(p, vec2(-vSeg.y, vSeg.x));
+  float s2 = 1.4142136 * vSeg.w;
+  float along = 0.5 * (erfa((vSeg.z - ta) / s2) + erfa((vSeg.z + ta) / s2));
+  return vColor * exp(-0.5 * qp * qp / (vSeg.w * vSeg.w)) * along;
 #endif
   float t = clamp(dot(p, vSeg.xy), -vSeg.z, vSeg.z);
   vec2 q = p - vSeg.xy * t;
   float r = length(q);
   float g = exp(-0.5 * r * r / (vSeg.w * vSeg.w));
   float disc = clamp(vSeg.w - r, 0.0, 1.0) * (0.82 + 0.18 * smoothstep(0.55 * vSeg.w, vSeg.w, r));
-  return vColor * mix(g, disc, vBokeh);
+  float w = mix(g, disc, vBokeh);
+#ifdef SPLAT_TAIL
+  // heldere kop (s1), uitdovende staart (s0); genormaliseerd op gelijke totale energie
+  float hd = vSeg.z > 0.5 ? 0.5 + 0.5 * t / vSeg.z : 1.0;
+  w *= mix(SPLAT_TAIL, 1.0, hd * hd) / mix(SPLAT_TAIL, 1.0, vSeg.z > 0.5 ? 0.3333 : 1.0);
+#endif
+  return vColor * w;
 }
 `;
 

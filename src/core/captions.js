@@ -116,7 +116,7 @@ export class CaptionLayer {
     const rise2 = (1 - ease.outCubic(clamp((t - c.start - 0.35) / 1.8))) * 9 * s;
     ctx.save();
     // subtiel donker verloop achter de tekst voor leesbaarheid
-    const ga = Math.max(a1, a2) * 0.3;
+    const ga = Math.max(a1, a2) * 0.16;
     const gx = x0 + 260 * s, gy = yBase - tpx * 0.55;
     const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 560 * s);
     grad.addColorStop(0, `rgba(0,0,0,${ga})`);
