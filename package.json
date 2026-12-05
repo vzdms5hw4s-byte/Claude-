@@ -1,0 +1,32 @@
+{
+  "name": "van-oerknal-tot-aarde",
+  "version": "1.0.0",
+  "description": "Filmische, procedurele animatie van de oerknal tot de aarde (Three.js + GLSL)",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "audio": "node tools/audio/generate.mjs",
+    "render": "node tools/render.mjs",
+    "render:preview": "node tools/render.mjs --preview",
+    "render:4k": "node tools/render.mjs --4k",
+    "stills": "node tools/render.mjs --stills"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vzdms5hw4s-byte/Claude-.git"
+  },
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/vzdms5hw4s-byte/Claude-/issues"
+  },
+  "homepage": "https://github.com/vzdms5hw4s-byte/Claude-#readme",
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "type": "module",
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
