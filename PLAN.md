@@ -141,8 +141,9 @@ assets/               lettertypen (OFL) en NASA-aardtexturen (publiek domein)
    bekijken en verbeteren, **minstens 3 rondes**. Daarna een korte bewegingstest op lage resolutie
    (flikkering, aliasing, snelheid).
 3. Soundtrack synthetiseren en synchroniseren met de tijdlijn.
-4. Een preview in lage kwaliteit (960×540, 30 fps, met audio) ter goedkeuring.
-5. Eindrender 1080p60, alleen na akkoord.
+4. Een preview in lage kwaliteit (960×540, 30 fps, met audio) om te laten zien.
+5. Eindrender 1080p60. Op verzoek van de opdrachtgever direct na de preview, zonder op akkoord te
+   wachten.
 
 ---
 
