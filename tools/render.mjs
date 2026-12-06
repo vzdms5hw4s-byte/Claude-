@@ -221,6 +221,10 @@ async function renderVideo(server) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const args = ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list];
   const audio = opt.audio && path.resolve(ROOT, opt.audio);
+  if (audio && !fs.existsSync(audio) && opt.audio === 'assets/audio/soundtrack.wav') {
+    console.log('  soundtrack genereren (tools/audio/generate.mjs)…');
+    await run('node', [path.join(ROOT, 'tools/audio/generate.mjs')]);
+  }
   if (audio && fs.existsSync(audio)) {
     args.push('-ss', String(f0 / opt.fps), '-t', String((f1 - f0) / opt.fps), '-i', audio, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '256k');
   } else if (opt.audio) console.log('  (geen soundtrack gevonden; video zonder audio)');
