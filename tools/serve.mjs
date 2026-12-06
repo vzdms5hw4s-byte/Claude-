@@ -51,6 +51,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const port = parseInt(process.env.PORT || process.argv[2] || '5173', 10);
   startServer(port).then((s) => {
     console.log(`Preview: http://localhost:${s.address().port}/`);
-    console.log('Sneltoetsen: spatie = play/pauze, ←/→ = ±1 s, shift+←/→ = ±1 frame, 1–9 = hoofdstuk, F = volledig scherm');
+    console.log('Sneltoetsen: spatie = afspelen/pauze, ←/→ = ±5 s, shift+←/→ of , . = ±1 frame, 1–9 = hoofdstuk, Q = kwaliteit, M = geluid, F = volledig scherm, H = hulp');
   });
 }

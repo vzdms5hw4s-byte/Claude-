@@ -1,0 +1,81 @@
+/* Live preview — alleen actief op body.preview (de headless render gebruikt dezelfde pagina zonder UI). */
+html, body { margin: 0; background: #000; }
+body.preview { overflow: hidden; height: 100vh; font-family: Inter, system-ui, sans-serif; color: #e9e6df; -webkit-font-smoothing: antialiased; }
+body.preview canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: pointer; }
+body.preview:has(.ui.idle) canvas#c { cursor: none; }
+
+.ui { position: fixed; inset: 0; pointer-events: none; }
+.ui button, .ui select, .ui .timeline, .ui .help { pointer-events: auto; }
+.ui button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.ui svg { width: 22px; height: 22px; fill: currentColor; display: block; }
+
+/* titelkaart vóór het afspelen */
+.intro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center;
+  background: radial-gradient(ellipse at center, rgba(20, 18, 14, 0.25), rgba(0, 0, 0, 0.75)); transition: opacity 0.8s ease; }
+.intro.gone { opacity: 0; visibility: hidden; transition: opacity 0.8s ease, visibility 0s 0.8s; }
+.intro-kicker { font-size: 12px; letter-spacing: 0.32em; font-weight: 400; color: #b9b2a3; }
+.intro h1 { margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 300; font-size: clamp(40px, 6vw, 84px); letter-spacing: 0.01em; color: #f4efe4; }
+.intro-play { pointer-events: auto; margin-top: 14px; width: 76px; height: 76px; border-radius: 50%; border: 1px solid rgba(244, 239, 228, 0.45) !important;
+  display: grid; place-items: center; transition: background 0.2s, transform 0.2s; }
+.intro-play:hover { background: rgba(244, 239, 228, 0.1); transform: scale(1.04); }
+.intro-play svg { width: 30px; height: 30px; margin-left: 4px; }
+.intro-hint { font-size: 12px; color: #8d877b; letter-spacing: 0.04em; }
+
+/* status (scène laden) */
+.status { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font-size: 12.5px;
+  background: rgba(10, 10, 10, 0.7); border: 1px solid rgba(255, 255, 255, 0.08); opacity: 0; transition: opacity 0.25s; }
+.status.on { opacity: 1; }
+
+/* onderbalk */
+.bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 28px 16px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0)); transition: opacity 0.45s ease; }
+.ui.idle .bar, .ui.idle .status:not(.on) { opacity: 0; }
+.ui.idle .bar * { pointer-events: none; }
+
+.timeline { position: relative; height: 22px; cursor: pointer; touch-action: none; outline: none; }
+.timeline .track { position: absolute; left: 0; right: 0; top: 9px; height: 4px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; transition: height 0.15s, top 0.15s; }
+.timeline:hover .track, .ui.scrubbing .timeline .track { top: 7px; height: 8px; }
+.timeline .seg { position: absolute; top: 0; bottom: 0; border-left: 2px solid rgba(0, 0, 0, 0.9); box-sizing: border-box; }
+.timeline .seg:first-child { border-left: 0; }
+.timeline .seg span { position: absolute; bottom: 14px; left: 4px; white-space: nowrap; font-size: 11px; color: #a59f92; opacity: 0; transition: opacity 0.2s; }
+.timeline .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #f0b46a, #ffe7c2); border-radius: 2px; }
+.timeline .head { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff3e0; box-shadow: 0 0 10px rgba(255, 200, 140, 0.6);
+  transform: scale(0); transition: transform 0.15s; }
+.timeline:hover .head, .ui.scrubbing .timeline .head, .timeline:focus-visible .head { transform: scale(1); }
+.timeline .tip { position: absolute; bottom: 44px; transform: translateX(-50%); padding: 4px 9px; border-radius: 6px; font-size: 12px; white-space: nowrap;
+  background: rgba(12, 12, 12, 0.92); border: 1px solid rgba(255, 255, 255, 0.1); opacity: 0; transition: opacity 0.15s; font-variant-numeric: tabular-nums; }
+.timeline:hover .tip { opacity: 1; }
+/* hoofdstuklabels: gedimd bij hover, zodat de tooltip leesbaar blijft; het laatste label rechts uitlijnen */
+.timeline:hover .seg span { opacity: 0.6; }
+.timeline .seg:nth-last-child(2) span { left: auto; right: 0; }
+
+.row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13.5px; }
+.btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; color: #e9e6df; transition: background 0.15s, color 0.15s; }
+.btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.btn:focus-visible, .quality select:focus-visible, .intro-play:focus-visible, .timeline:focus-visible { outline: 2px solid #f0b46a; outline-offset: 2px; }
+.btn:disabled { opacity: 0.35; cursor: default; }
+.btn-play svg { width: 26px; height: 26px; }
+.time { margin-left: 8px; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.time .dur { color: #8d877b; }
+.chapter { margin-left: 14px; color: #c9c2b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spacer { flex: 1; }
+.meter { color: #7d776c; font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 10px; white-space: nowrap; }
+.quality { display: flex; align-items: center; gap: 8px; color: #a59f92; font-size: 12.5px; margin-right: 4px; pointer-events: auto; }
+.quality select { font: inherit; color: #e9e6df; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 4px 6px; cursor: pointer; }
+.quality select option { background: #151515; }
+
+/* sneltoetsen */
+.help { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 22px 28px; border-radius: 12px; min-width: 340px;
+  background: rgba(12, 12, 12, 0.92); border: 1px solid rgba(255, 255, 255, 0.1); }
+.help h2 { margin: 0 0 14px; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: 26px; }
+.help dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 22px; margin: 0; font-size: 13.5px; }
+.help dt { color: #f0c896; font-variant-numeric: tabular-nums; }
+.help dd { margin: 0; color: #cfc8b9; }
+
+@media (max-width: 720px) {
+  .bar { padding: 30px 12px 10px; }
+  .meter, .quality, .chapter { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro, .bar, .status, .timeline * { transition: none !important; }
+}
