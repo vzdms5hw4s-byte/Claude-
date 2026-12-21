@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aimbot camera</title>
+<meta name="claude:search" content="A camera app that aims for you. Tap the sparkle button and Claude looks at the live view, finds the best photo hiding in it, steers the phone there, zooms in and takes the shot, then opens an editor with looks, sliders, effects and frames. Black full-screen phone interface with yellow accents. Also known as an AI camera, auto-framing camera or photo composition assistant.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-flash-off" viewBox="0 0 24 24"><path d="M13.6 3.2 6.2 13h4.6l-1.2 7.8L17.4 11h-4.9z"/><path d="M4.6 4.4 19.6 20"/></symbol>
+<symbol id="i-flash" viewBox="0 0 24 24"><path d="M13.6 3.2 6.2 13h4.6l-1.2 7.8L17.4 11h-4.9z" fill="currentColor"/></symbol>
+<symbol id="i-aperture" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path d="M12 7.2 20 7M16.2 9.6 19.9 16.8M16.2 14.4 12 21.4M12 16.8 4 17M7.8 14.4 4.1 7.2M7.8 9.6 12 2.6"/><path d="m12 7.2 4.2 2.4v4.8L12 16.8l-4.2-2.4V9.6z"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.4" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19.6" cy="12" r="2.1"/></g></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 13 9.5 18.5 19.5 6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></symbol>
+<symbol id="i-redo2" viewBox="0 0 24 24"><path d="M19.4 12.6a7.4 7.4 0 1 1-2.6-6.2l1.7 1.5"/><path d="M18.9 3.6v4.6h-4.6"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><path d="M12 6.6c.9 4.6 2.4 6.2 7 7.1-4.6.9-6.1 2.5-7 7.1-.9-4.6-2.4-6.2-7-7.1 4.6-.9 6.1-2.5 7-7.1z"/><path d="M18.9 1.9c.5 2.6 1.3 3.4 3.9 3.9-2.6.5-3.4 1.3-3.9 3.9-.5-2.6-1.3-3.4-3.9-3.9 2.6-.5 3.4-1.3 3.9-3.9z"/><path d="M5.2 3.2c.4 2.1 1.1 2.8 3.2 3.2-2.1.4-2.8 1.1-3.2 3.2-.4-2.1-1.1-2.8-3.2-3.2 2.1-.4 2.8-1.1 3.2-3.2z"/></g></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 1c1.2 7 3.8 9.8 11 11-7.2 1.2-9.8 4-11 11-1.2-7-3.8-9.8-11-11 7.2-1.2 9.8-4 11-11z"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M2.5 6h6M13.5 6h8M2.5 12h10M17.5 12h4M2.5 18h3M10.5 18h11"/><circle cx="11" cy="6" r="2.3"/><circle cx="15" cy="12" r="2.3"/><circle cx="8" cy="18" r="2.3"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M10.5 4.5 3.5 11l7 6.5v-4c5 0 7.8 1.5 10 5.5-.4-6-3.6-9.9-10-10.3z"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M13.5 4.5l7 6.5-7 6.5v-4c-5 0-7.8 1.5-10 5.5.4-6 3.6-9.9 10-10.3z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M8 8.5H5v12h14v-12h-3M12 3v11.5M8 11l4 4 4-4"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M8 9H5v12h14V9h-3M12 15V2.5M8 6.5l4-4 4 4"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6h17M9 6V3.5h6V6M5.5 6l1 15h11l1-15M9.6 9.5l.4 8M14.4 9.5l-.4 8M12 9.5v8"/></symbol>
+<symbol id="i-insta" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17" cy="7" r="1.1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m3.5 17 5.5-5.5 4 4 2.5-2.5 5 5"/><circle cx="15.8" cy="9" r="1.4"/></symbol>
+<symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.5L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.5L4 15M4 20v-5h5"/></symbol>
+<symbol id="i-palm" viewBox="0 0 24 24"><path d="M12.5 9c.8 4 .6 8-.7 12M12.5 9C10 5.5 6.5 5 3.5 7.5M12.5 9C9.5 8.5 6.5 10 5.5 13.5M12.5 9c.5-3.5 3.5-5.5 7-4.5M12.5 9c3-.8 6.3.6 7.5 4M12.5 9c-.8-2.5-.3-4.5 1-6.5"/></symbol>
+</defs></svg>
+
+<main id="app">
+  <!-- Camera -->
+  <section id="cam" class="screen" aria-label="Camera">
+    <header class="top">
+      <button id="bAspect" class="aspect" aria-haspopup="menu" aria-expanded="false" aria-label="Aspect ratio and RAW"><i class="ar"></i><span><b id="arText">3:4</b><small id="rawTag">RAW</small></span><svg class="chev"><use href="#i-chev"/></svg></button>
+      <span class="gap"></span>
+      <button id="bFlash" class="ico" aria-label="Flash off" aria-pressed="false"><svg><use href="#i-flash-off"/></svg></button>
+      <button id="bLook" class="ico look" aria-haspopup="menu" aria-expanded="false" aria-label="Look for new photos"><svg><use href="#i-aperture"/></svg><svg class="chev"><use href="#i-chev"/></svg></button>
+      <button id="bMore" class="ico" aria-haspopup="menu" aria-expanded="false" aria-label="More"><svg><use href="#i-dots"/></svg></button>
+    </header>
+    <div id="stage">
+      <div id="finder">
+        <canvas id="view" aria-label="Viewfinder" role="img"></canvas><canvas id="ghost" aria-hidden="true"></canvas>
+        <div id="grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <svg id="level" aria-hidden="true" viewBox="-80 -20 160 40" hidden><path d="M-78 0h31M47 0h31"/><path id="levelBar" d="M-47 0h94"/></svg>
+        <svg id="aim" aria-hidden="true"><line id="aimLine"/><path id="aimCross"/></svg>
+        <div id="box" hidden></div><div id="tag" hidden></div>
+        <div id="count" aria-hidden="true"></div>
+        <div id="blink" aria-hidden="true"></div>
+        <div id="dev" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="devText">Developing RAW</span></div>
+        <div id="start"><p id="startText">This is a demo scene.</p><div><button id="bCam" class="yellow">Turn on camera</button><button id="bPick" class="dark">Pick a photo</button></div></div>
+      </div>
+    </div>
+    <p id="hint" aria-live="polite"></p>
+    <div id="pills" role="group" aria-label="Zoom"></div>
+    <div class="keys">
+      <button id="bRoll" aria-label="Open your photos"></button>
+      <button id="bShot" disabled aria-label="Take photo"><i></i></button>
+      <button id="bScan" disabled class="round" aria-label="Find my shot"><svg><use href="#i-spark"/></svg></button>
+    </div>
+    <div id="mAspect" class="menu" role="menu" hidden></div><div id="mLook" class="menu right" role="menu" hidden></div><div id="mMore" class="menu right" role="menu" hidden></div>
+    <video id="video" playsinline muted autoplay aria-hidden="true" tabindex="-1"></video>
+    <input id="file" type="file" accept="image/*" hidden>
+  </section>
+
+  <!-- Editor -->
+  <section id="edit" class="screen" aria-label="Edit photo" hidden>
+    <div class="photo"><div id="eWrap"><canvas id="eView" role="img" aria-label="Photo. Press and hold to see the original."></canvas><span id="eRaw" class="raw">RAW</span></div></div>
+    <div id="tabs" role="tablist" aria-label="Edit"></div>
+    <div id="panel"></div>
+    <footer><button id="eDel" class="pill grey">Delete</button><span><button id="eUndo" class="ico" aria-label="Undo"><svg><use href="#i-undo"/></svg></button><button id="eRedo" class="ico" aria-label="Redo"><svg><use href="#i-redo"/></svg></button></span><button id="eSave" class="pill yellow"><svg><use href="#i-check"/></svg>Save</button></footer>
+  </section>
+
+  <!-- Galerij -->
+  <section id="gal" class="screen" aria-label="Photos" hidden>
+    <header class="top"><button id="gBack" class="ico" aria-label="Back to camera"><svg class="bold"><use href="#i-back"/></svg></button><h1 id="gTitle"></h1><button id="gSave" class="ico" aria-label="Save to device"><svg><use href="#i-save"/></svg></button><button id="gDel" class="ico" aria-label="Delete photo"><svg><use href="#i-trash"/></svg></button></header>
+    <div id="pager" tabindex="0" aria-label="Photos, swipe sideways"></div>
+    <p id="gEmpty" hidden>No photos yet. Take one and it shows up here.</p>
+    <footer id="gFoot"><button id="gInsta" class="cap"><svg><use href="#i-insta"/></svg>Instagram</button><button id="gEdit" class="pill white"><svg><use href="#i-sliders"/></svg>Edit</button><button id="gShare" class="cap"><svg><use href="#i-share"/></svg>Share</button></footer>
+  </section>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dlg"></dialog>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

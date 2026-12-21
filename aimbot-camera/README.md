@@ -1,0 +1,40 @@
+# Aimbot camera
+
+Een camera-app die zelf je foto kadreert: tik op ✦, richt op het gele kader, en de app zoomt in,
+ontwikkelt de foto en opent de editor. Gewone webtechniek, geen build-stap en geen afhankelijkheden.
+
+## Starten
+
+```bash
+npm start              # http://localhost:5173/aimbot-camera/
+```
+
+De camera werkt alleen via `https` of op `localhost`. Zonder camera start de app met een eigen
+demoscène; je kunt ook een foto kiezen.
+
+## Hoe het werkt
+
+| Bestand | Taak |
+|---|---|
+| `js/camera.js` | De scan: stilhouden → zoeken → richten → kadreren → klaar. Ook lenskeuze, zoom, flits en opname. |
+| `js/ai.js` | Vraagt Claude om de beste uitsnede. Werkt alleen als de pagina als artifact op claude.ai draait. |
+| `js/composer.js` | Kiest de uitsnede op het toestel zelf als Claude er niet is, weigert of onzin geeft. |
+| `js/tracker.js` | Volgt het doel in beeld terwijl je beweegt en vindt het terug als je even wegkijkt. |
+| `js/develop.js` | Looks, Adjust en Effects (WebGL2) en Frames. Zonder WebGL2 werken alleen de Frames. |
+| `js/editor.js`, `js/gallery.js`, `js/store.js` | Bewerken met undo en redo, galerij, opslag in de browser. |
+
+## Grenzen
+
+- **ProRAW** is een samenvoeging van 8 beelden (minder ruis), geen echte sensor-RAW. Een browser
+  krijgt daar geen toegang toe.
+- Een browser bepaalt zelf welke lenzen beschikbaar zijn. Zonder groothoeklens begint de app op 1x.
+- Op claude.ai verbruikt elke scan met de camera of een eigen foto Claude-gebruik van de kijker.
+
+## Testen
+
+```bash
+node --test aimbot-camera/test/core.test.mjs   # tracker, compositie, antwoorden van Claude
+node --test aimbot-camera/test/e2e.test.mjs    # hele app in Chromium, met een nagebootste iPhone
+```
+
+De demoscène is zelf gerenderd en opnieuw te maken met `node aimbot-camera/tools/make-scene.mjs`.

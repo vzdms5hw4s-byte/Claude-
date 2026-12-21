@@ -9,6 +9,9 @@ gesynthetiseerd.
 - **Live preview:** in de browser, met pauze, tijdlijn en hoofdstukken.
 - **Beeld:** in 2,39:1 (cinemascope) binnen een 16:9-frame.
 
+In [`aimbot-camera/`](aimbot-camera/README.md) staat een los project: een camera-app die zelf je
+foto kadreert.
+
 ## De film
 
 | Tijd | Hoofdstuk | Wat je ziet |
