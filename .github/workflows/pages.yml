@@ -1,0 +1,30 @@
+# Publiceert de versleutelde camerapagina van de branch gh-pages op GitHub Pages.
+name: Pagina publiceren
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/vigilant-hawking-s227hl]
+    paths: [.github/workflows/pages.yml]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+      - run: mkdir _site && cp index.html app.bin _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
