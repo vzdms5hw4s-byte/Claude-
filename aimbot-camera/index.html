@@ -62,7 +62,9 @@
       <button id="bRoll" aria-label="Open your photos"></button>
       <button id="bShot" disabled aria-label="Take photo"><i></i></button>
       <button id="bScan" disabled class="round" aria-label="Find my shot"><svg><use href="#i-spark"/></svg></button>
+      <button id="bFlip" class="round x" aria-label="Flip camera" hidden><svg><use href="#i-flip"/></svg></button>
     </div>
+    <div id="modes" role="group" aria-label="Camera mode"><button type="button" data-mode="photo">Photo</button><button type="button" data-mode="aim">Aimbot</button></div>
     <div id="mAspect" class="menu" role="menu" hidden></div><div id="mLook" class="menu right" role="menu" hidden></div><div id="mMore" class="menu right" role="menu" hidden></div>
     <video id="video" playsinline muted autoplay aria-hidden="true" tabindex="-1"></video>
     <input id="file" type="file" accept="image/*" hidden>

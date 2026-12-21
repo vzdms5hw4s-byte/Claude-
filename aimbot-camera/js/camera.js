@@ -3,15 +3,18 @@ import { Tracker, toGray, findPatch } from './tracker.js';
 import { compose, lightTip } from './composer.js';
 import { askClaude, rulerImage, state as ai } from './ai.js';
 import { SceneSource, PhotoSource, CameraSource } from './source.js';
-import { LOOKS, fromBlob } from './develop.js';
+import { LOOKS, fromBlob, fromLook, toBlob } from './develop.js';
+import * as store from './store.js';
 import { $, el, icon, canvas, wait, clamp, settings, setSetting, toast, use, inClaude } from './ui.js';
 
 const S = { src: null, view: { z: 1, cx: .5, cy: .5 }, scan: null, busy: false, hold: false, anim: null, active: true, framed: null };
 export const cam = S; // voor tests en andere schermen
 let onShot = () => {}, scene = null, last = 0, W = 0, H = 0, TW = 192, TH = 256, tcv, tg, roll = null, sensorOn = false;
 const vcv = $('view'), vg = vcv.getContext('2d', { alpha: false }), RATIO = { '3:4': 3 / 4, '4:5': 4 / 5, '1:1': 1, '9:16': 9 / 16 };
-export const ar = () => { const r = RATIO[settings.aspect]; return S.src?.landscape ? 1 / r : r; };
-const aspectText = () => S.src?.landscape ? settings.aspect.split(':').reverse().join(':') : settings.aspect;
+const photoMode = () => settings.mode === 'photo';
+const ratioKey = () => photoMode() ? 'photoAspect' : 'aspect', ratio = () => settings[ratioKey()];
+export const ar = () => { const r = RATIO[ratio()]; return S.src?.landscape ? 1 / r : r; };
+const aspectText = () => S.src?.landscape ? ratio().split(':').reverse().join(':') : ratio();
 
 // ---------- tekenen ----------
 function layout() {
@@ -132,9 +135,26 @@ async function sharpen(sc) {
 export function cancelScan(back = true) { const sc = S.scan; S.scan = null; $('count').textContent = ''; if (sc) { sc.ctl.abort(); if (back && !S.hold && S.src) home(sc.start); } hint(''); scanButton(); if (S.src?.kind === 'scene' && !S.busy) $('start').hidden = false; }
 async function home(v) { S.framed = null; const s = S.src; if (s.kind === 'camera' && v.base !== s.base && s.lenses.some((l) => l.base === v.base)) { if (!await lens(v.base)) return; setView(1, .5, .5); } await glide({ z: v.z, cx: v.cx, cy: v.cy }); }
 
+// ---------- modus ----------
+export function setMode(mode) {
+  if (S.busy || mode === settings.mode) return; if (S.scan) cancelScan(false); closeMenus(); setSetting('mode', mode); S.framed = S.after = null; hint(''); refresh(); if (S.src) { layout(); setView(1, .5, .5); }
+}
+/** Gewone camera: wat je ziet gaat zo de galerij in. */
+async function snapPhoto() {
+  S.busy = true; $('bShot').disabled = true; closeMenus(); $('start').hidden = true; const s = S.src, v = { ...S.view }; let lit = false;
+  try {
+    if (settings.flash && s.torch) { lit = await s.light(true); if (lit) await wait(420); }
+    const b = $('blink'); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); navigator.vibrate?.(12);
+    const r = s.rect(S.shape), pw = clamp(Math.round(r.sw / v.z), 1080, 2400), ph = Math.round(pw / S.shape), img = canvas(pw, ph); blit(img.getContext('2d'), pw, ph, v); if (lit) { s.light(false); lit = false; }
+    const now = Date.now(), blob = await toBlob(img), t = canvas(132, 132), side = Math.min(pw, ph); t.getContext('2d').drawImage(img, (pw - side) / 2, (ph - side) / 2, side, side, 0, 0, 132, 132); const thumb = t.toDataURL('image/jpeg', .8);
+    const kept = await store.put({ id: now.toString(36) + Math.random().toString(36).slice(2, 6), created: now, raw: false, label: '', kind: 'shot', orig: blob, out: blob, thumb, edit: fromLook('original'), w: pw, h: ph });
+    $('bRoll').style.backgroundImage = `url("${thumb}")`; if (!kept) toast('Saved for this visit only. Download it to keep it.', 4200);
+  } catch (e) { console.warn('photo', e); toast('That photo didn’t come through. Try again.'); } finally { if (lit) s.light(false); $('bShot').disabled = false; S.busy = false; if (s.kind === 'scene' && S.src === s) $('start').hidden = false; }
+}
+
 // ---------- afdrukken ----------
 export async function capture() {
-  if (S.busy || S.hold || !ready()) return; S.busy = true; $('bShot').disabled = true; closeMenus(); const sc = S.scan, framed = sc?.state === 'ready' ? sc : null; if (sc && !framed) cancelScan(false); $('start').hidden = true; const raw = settings.raw, s = S.src, v = { ...S.view }; let lit = false;
+  if (S.busy || S.hold || !ready()) return; if (photoMode()) return snapPhoto(); S.busy = true; $('bShot').disabled = true; closeMenus(); const sc = S.scan, framed = sc?.state === 'ready' ? sc : null; if (sc && !framed) cancelScan(false); $('start').hidden = true; const raw = settings.raw, s = S.src, v = { ...S.view }; let lit = false;
   try {
     if (settings.flash && s.torch) { lit = await s.light(true); if (lit) await wait(420); }
     const b = $('blink'); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); $('devText').textContent = raw ? 'Developing RAW' : 'Developing'; $('dev').hidden = false; navigator.vibrate?.(12); const t0 = performance.now();
@@ -172,15 +192,15 @@ const toggle = (label, key, pre, fn) => { const b = el('button', { type: 'button
 const act = (label, ic, fn) => el('button', { type: 'button', className: 't', role: 'menuitem', onclick: () => { closeMenus(); fn(); } }, icon(ic), label);
 const shape = (r, s = 13) => { const i = el('i', { className: 'ar' }), a = RATIO[r]; i.style.width = Math.round(s * Math.min(1, a / .8)) + 'px'; i.style.height = Math.round(s * Math.min(1, a / .8) / a) + 'px'; return i; };
 const build = {
-  mAspect: () => [el('h2', { textContent: 'Aspect ratio' }), ...Object.keys(RATIO).map((r) => item(r, settings.aspect === r, () => { setSetting('aspect', r); if (S.scan) cancelScan(false); layout(); setView(1, .5, .5); S.framed = null; refresh(); fill('mAspect'); }, shape(r))), el('hr'), toggle('ProRAW', 'raw', icon('aperture'))],
+  mAspect: () => [el('h2', { textContent: 'Aspect ratio' }), ...Object.keys(RATIO).map((r) => item(r, ratio() === r, () => { setSetting(ratioKey(), r); if (S.scan) cancelScan(false); layout(); setView(1, .5, .5); S.framed = null; refresh(); fill('mAspect'); }, shape(r))), photoMode() ? null : el('hr'), photoMode() ? null : toggle('ProRAW', 'raw', icon('aperture'))].filter(Boolean),
   mLook: () => [el('h2', { textContent: 'Look for new photos' }), ...LOOKS.map((l) => item(l.name[0] + l.name.slice(1).toLowerCase(), settings.look === l.id, () => { setSetting('look', l.id); fill('mLook'); }))],
   mMore: () => { const best = el('button', { type: 'button', className: 't' }, icon('spark'), 'Claude aims', el('span', { className: 'seg', textContent: settings.best ? 'Best' : 'Fast' })); best.onclick = () => { setSetting('best', !settings.best); fill('mMore'); $('mMore').querySelector('.seg').parentNode.focus(); };
-    return [toggle('Auto capture', 'auto'), toggle('Grid', 'grid'), toggle('Level', 'level'), toggle('Keep the wide shot', 'wide'), inClaude() ? best : null, el('hr'), act('Pick a photo', 'photo', () => $('file').click()), S.src?.kind === 'camera' ? act('Flip camera', 'flip', flip) : act('Turn on camera', 'flip', () => startCamera()), S.src?.kind !== 'scene' ? act('Demo scene', 'palm', showScene) : null, el('p', { textContent: 'ProRAW here merges 8 frames for less noise. A web page can’t reach the sensor’s own RAW file.' }), inClaude() ? el('claude-share') : null].filter(Boolean); },
+    return [photoMode() ? null : toggle('Auto capture', 'auto'), toggle('Grid', 'grid'), toggle('Level', 'level'), photoMode() ? null : toggle('Keep the wide shot', 'wide'), inClaude() && !photoMode() ? best : null, el('hr'), act('Pick a photo', 'photo', () => $('file').click()), S.src?.kind === 'camera' ? act('Flip camera', 'flip', flip) : act('Turn on camera', 'flip', () => startCamera()), S.src?.kind !== 'scene' ? act('Demo scene', 'palm', showScene) : null, el('p', { textContent: 'ProRAW here merges 8 frames for less noise. A web page can’t reach the sensor’s own RAW file.' }), inClaude() ? el('claude-share') : null].filter(Boolean); },
 };
 const fill = (m) => $(m).replaceChildren(...build[m]());
 function openMenu(m, b) { const was = !$(m).hidden; closeMenus(); if (was) return; fill(m); $(m).hidden = false; $(b).setAttribute('aria-expanded', 'true'); $(m).querySelector('button')?.focus({ preventScroll: true }); }
 function refresh() {
-  $('arText').textContent = settings.aspect; $('rawTag').textContent = settings.raw ? 'RAW' : 'JPG'; $('rawTag').style.color = settings.raw ? '' : '#8b8b90'; $('bAspect').firstElementChild.replaceWith(shape(settings.aspect, 14)); $('grid').hidden = !settings.grid;
+  const photo = photoMode(), raw = settings.raw && !photo; $('arText').textContent = ratio(); $('rawTag').textContent = raw ? 'RAW' : 'JPG'; $('rawTag').style.color = raw ? '' : '#8b8b90'; $('cam').classList.toggle('photo', photo); $('bScan').hidden = photo; $('bFlip').hidden = !photo || S.src?.kind !== 'camera'; for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === settings.mode); $('bAspect').firstElementChild.replaceWith(shape(ratio(), 14)); $('grid').hidden = !settings.grid;
   const f = settings.flash && S.src?.torch; $('bFlash').replaceChildren(icon(f ? 'flash' : 'flash-off')); $('bFlash').style.color = f ? 'var(--y)' : ''; $('bFlash').setAttribute('aria-pressed', !!f); $('bFlash').setAttribute('aria-label', f ? 'Flash on' : 'Flash off');
 }
 
@@ -201,7 +221,7 @@ export function startCamera(facing) {
   })();
 }
 const flip = () => startCamera(S.src.facing === 'user' ? 'environment' : 'user');
-export async function openPhoto(file) { if (!file) return; toast('Opening your photo…', 1200); try { const c = await fromBlob(file); setSource(new PhotoSource(c)); await wait(350); startScan(); } catch (e) { console.warn(e); toast('That file didn’t open. Try a JPEG or PNG.'); } }
+export async function openPhoto(file) { if (!file) return; toast('Opening your photo…', 1200); try { const c = await fromBlob(file); setMode('aim'); setSource(new PhotoSource(c)); await wait(350); startScan(); } catch (e) { console.warn(e); toast('That file didn’t open. Try a JPEG or PNG.'); } }
 let nextCheck = 0, healing = false;
 function watch(now) { if (now < nextCheck || S.src.kind !== 'camera' || S.hold || opening || healing) return; nextCheck = now + 1000; if (!S.src.live || S.src.el.paused) { healing = true; S.src.resume().catch((e) => { if (e?.name !== 'AbortError' && document.visibilityState === 'visible') { S.src?.stop?.(); fallback(e); } }).finally(() => { healing = false; }); } }
 
@@ -219,6 +239,7 @@ export async function initCamera(shot) {
   for (const [m, b] of menus) $(b).onclick = (e) => { e.stopPropagation(); openMenu(m, b); };
   addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.menu,#bAspect,#bLook,#bMore')) closeMenus(); });
   $('bShot').onclick = capture; $('bScan').onclick = () => { if (iOS && !sensorOn && S.src?.kind === 'camera') motion(); const st = S.scan?.state; if (st && st !== 'ready') cancelScan(); else startScan(); };
+  $('bFlip').onclick = () => { if (S.src?.kind === 'camera') flip(); }; for (const b of $('modes').children) b.onclick = () => setMode(b.dataset.mode);
   $('bCam').onclick = () => startCamera(); $('bPick').onclick = () => $('file').click(); $('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; openPhoto(f); };
   $('bFlash').onclick = () => { if (!S.src?.torch) { toast(S.src?.kind === 'camera' ? 'This camera has no flash the browser can use.' : 'Turn on your camera to use the flash.'); return; } setSetting('flash', !settings.flash); refresh(); };
   gestures(); addEventListener('keydown', keys); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nextCheck = 0; }); requestAnimationFrame(loop);
@@ -226,7 +247,7 @@ export async function initCamera(shot) {
   await showScene(); const want = flag(); if (want) startCamera(); else { let ok = false; try { ok = localStorage.getItem('aimbot.cam') === '1' && (await navigator.permissions.query({ name: 'camera' })).state === 'granted'; } catch { /* onbekend: wacht op een tik */ } if (ok && S.src?.kind === 'scene' && !S.scan) startCamera(); }
   use('permissions', 60000).then(async (p) => { const st = await Promise.resolve(p?.state?.('camera')).catch(() => null); if (st === 'unavailable' && S.src?.kind !== 'camera') { $('startText').textContent = 'The live camera needs Safari or Chrome. Here you can pick or take a photo.'; $('bCam').hidden = true; $('bPick').className = 'yellow'; } });
 }
-function keys(e) { if (!S.active || e.metaKey || e.ctrlKey || e.altKey || $('dlg').open) return; if (e.key === 'Escape') { if (menus.some(([m]) => !$(m).hidden)) closeMenus(true); else if (S.scan) cancelScan(); return; } if (e.target.closest?.('button,input,.menu')) return; if (e.key === ' ') { e.preventDefault(); capture(); } else if (e.key === 's' || e.key === 'S') $('bScan').click(); }
+function keys(e) { if (!S.active || e.metaKey || e.ctrlKey || e.altKey || $('dlg').open) return; if (e.key === 'Escape') { if (menus.some(([m]) => !$(m).hidden)) closeMenus(true); else if (S.scan) cancelScan(); return; } if (e.target.closest?.('button,input,.menu')) return; if (e.key === ' ') { e.preventDefault(); capture(); } else if ((e.key === 's' || e.key === 'S') && !photoMode()) $('bScan').click(); }
 function gestures() { // slepen beweegt de demotelefoon of het ingezoomde beeld; knijpen en scrollen zoomt
   const f = $('finder'), pts = new Map(); let pinch = null; const pan = (dx, dy) => { if (S.src.kind === 'scene') S.src.drag(dx / W / S.view.z, dy / H / S.view.z, S.shape); else if (S.view.z > 1.01 && !S.scan) setView(S.view.z, S.view.cx - dx / W / S.view.z, S.view.cy - dy / H / S.view.z); };
   f.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || S.busy) return; f.setPointerCapture?.(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); S.drag = true; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: S.view.z }; if (S.scan) cancelScan(false); S.anim?.ok(false); S.anim = null; } });

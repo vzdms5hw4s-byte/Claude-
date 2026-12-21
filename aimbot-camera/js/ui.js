@@ -6,10 +6,12 @@ export const canvas = (w, h) => { const c = document.createElement('canvas'); c.
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-const DEFAULTS = { aspect: '3:4', raw: true, flash: false, look: 'clean', auto: true, grid: true, level: true, wide: true, best: false };
+const DEFAULTS = { aspect: '3:4', raw: true, flash: false, look: 'clean', auto: true, grid: true, level: true, wide: true, best: false, mode: 'aim', photoAspect: '9:16' };
 const read = () => { try { return JSON.parse(localStorage.getItem('aimbot.settings')) || {}; } catch { return {}; } };
 export const settings = { ...DEFAULTS, ...read() };
 if (!['3:4', '4:5', '1:1', '9:16'].includes(settings.aspect)) settings.aspect = '3:4';
+if (!['3:4', '4:5', '1:1', '9:16'].includes(settings.photoAspect)) settings.photoAspect = '9:16';
+if (settings.mode !== 'photo') settings.mode = 'aim';
 export const setSetting = (k, v) => { settings[k] = v; try { localStorage.setItem('aimbot.settings', JSON.stringify(settings)); } catch { /* alleen deze sessie */ } };
 
 let tt; export function toast(text, ms = 2600) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }

@@ -1,7 +1,8 @@
 # Aimbot camera
 
 Een camera-app die zelf je foto kadreert: tik op ✦, richt op het gele kader, en de app zoomt in,
-ontwikkelt de foto en opent de editor. Gewone webtechniek, geen build-stap en geen afhankelijkheden.
+ontwikkelt de foto en opent de editor. Met **Photo** onderin is het een gewone camera (9:16, direct
+opgeslagen). Gewone webtechniek, geen build-stap en geen afhankelijkheden.
 
 ## Starten
 
