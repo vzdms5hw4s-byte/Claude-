@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Aimbot camera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box;margin:0}html{color-scheme:dark}
+body{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+form{width:min(100%,340px);display:grid;gap:18px;padding:30px 24px 24px;border:3px solid #ffcf0d;border-radius:8px}
+h1{font-size:24px;font-weight:600;line-height:1.15}
+label{display:grid;gap:7px;font-size:14px;color:#a9a6ac}
+input{width:100%;height:50px;padding:0 14px;border:1px solid #4a474c;border-radius:12px;background:#1c1a1d;color:#fff;font:inherit;font-size:17px}
+input[aria-invalid=true]{border-color:#ff6b62}
+.pw{position:relative}.pw input{padding-right:76px}
+#show{position:absolute;right:3px;bottom:3px;height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:#ffcf0d;font:inherit;font-size:14px}
+#go{height:52px;border:0;border-radius:26px;background:#ffcf0d;color:#000;font:inherit;font-weight:600}#go:disabled{opacity:.6}
+#msg{min-height:20px;font-size:14px;color:#ff8f88}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="on">
+  <h1>Aimbot camera</h1>
+  <label>Gebruikersnaam<input id="user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+  <div class="pw"><label for="pass">Wachtwoord<input id="pass" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></label><button id="show" type="button" aria-label="Wachtwoord tonen" aria-pressed="false">Toon</button></div>
+  <p id="msg" role="alert"></p>
+  <button id="go">Inloggen</button>
+</form>
+<noscript>Zet JavaScript aan om in te loggen.</noscript>
+<script type="module">
+// app.bin = salt (16) + iv (12) + AES-GCM. De sleutel komt uit gebruikersnaam en wachtwoord, dus zonder die twee is er niets te lezen.
+const $ = (i) => document.getElementById(i), enc = new TextEncoder(), dec = new TextDecoder(); let bin;
+const load = () => (bin ||= fetch('app.bin').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch((e) => { bin = null; throw e; })); load().catch(() => {});
+
+async function unlock(user, pass) {
+  const b = await load().catch(() => { throw new Error('net'); }), base = await crypto.subtle.importKey('raw', enc.encode(`${user.trim().toLowerCase()}\n${pass.trim()}`.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 1e6 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const d = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)); // klopt de login niet, dan mislukt dit
+  const n = new DataView(d).getUint32(0), files = new Map(); let at = 4 + n; for (const [name, size] of JSON.parse(dec.decode(d.slice(4, at)))) { files.set(name, d.slice(at, at + size)); at += size; } return files;
+}
+
+function start(files) {
+  const TYPES = { jpg: 'image/jpeg', woff2: 'font/woff2' }, text = (n) => dec.decode(files.get(n)), blob = (data, type) => URL.createObjectURL(new Blob([data], { type })), assets = [], mods = new Map();
+  for (const [n, data] of files) { const t = TYPES[n.split('.').pop()]; if (t) assets.push([n, blob(data, t)]); }
+  const link = (s) => assets.reduce((q, [n, u]) => q.replaceAll(`url(${n})`, `url(${u})`).replaceAll(`'${n}'`, `'${u}'`), s);
+  const mod = (n) => { if (!mods.has(n)) mods.set(n, blob(link(text(n)).replace(/(from ')\.\/([\w.-]+)'/g, (m, a, f) => `${a}${mod('js/' + f)}'`), 'text/javascript')); return mods.get(n); };
+  const doc = new DOMParser().parseFromString(text('index.html'), 'text/html'); doc.querySelectorAll('script,link[rel=stylesheet]').forEach((e) => e.remove());
+  const css = doc.createElement('style'); css.textContent = link(text('style.css')); doc.head.append(css);
+  document.documentElement.lang = doc.documentElement.lang; document.head.replaceWith(document.adoptNode(doc.head)); document.body.replaceWith(document.adoptNode(doc.body)); history.replaceState(null, '');
+  document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: mod('js/app.js') }));
+}
+
+$('show').onclick = () => { const on = $('pass').type === 'password'; $('pass').type = on ? 'text' : 'password'; $('show').textContent = on ? 'Verberg' : 'Toon'; $('show').setAttribute('aria-pressed', on); };
+$('f').oninput = () => { $('msg').textContent = ''; for (const i of ['user', 'pass']) $(i).removeAttribute('aria-invalid'); };
+$('f').onsubmit = async (e) => {
+  e.preventDefault(); if ($('go').disabled) return; $('msg').textContent = ''; $('go').disabled = true; $('go').textContent = 'Even geduld…'; let files;
+  try { files = await unlock($('user').value, $('pass').value); }
+  catch (err) { const net = err.message === 'net'; $('msg').textContent = net ? 'Geen verbinding. Probeer het opnieuw.' : 'Gebruikersnaam of wachtwoord klopt niet.'; $('go').disabled = false; $('go').textContent = 'Inloggen'; if (!net) { for (const i of ['user', 'pass']) $(i).setAttribute('aria-invalid', 'true'); $('pass').focus(); $('pass').select(); } return; }
+  start(files);
+};
+</script>
+</body>
+</html>

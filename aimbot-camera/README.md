@@ -23,6 +23,18 @@ demoscène; je kunt ook een foto kiezen.
 | `js/develop.js` | Looks, Adjust en Effects (WebGL2) en Frames. Zonder WebGL2 werken alleen de Frames. |
 | `js/editor.js`, `js/gallery.js`, `js/store.js` | Bewerken met undo en redo, galerij, opslag in de browser. |
 
+## Versie met login (GitHub Pages)
+
+`docs/` bevat dezelfde app, versleuteld (PBKDF2 en AES-256-GCM). Zonder de juiste gebruikersnaam en het
+juiste wachtwoord is `docs/app.bin` onleesbaar; de login zelf staat nergens in de repo. Na een wijziging
+aan de app opnieuw bouwen, met dezelfde of een nieuwe login:
+
+```bash
+AIMBOT_USER=… AIMBOT_PASS=… node aimbot-camera/tools/lock.mjs
+```
+
+Buiten claude.ai kiest de app de uitsnede op het toestel zelf, zonder Claude.
+
 ## Grenzen
 
 - **ProRAW** is een samenvoeging van 8 beelden (minder ruis), geen echte sensor-RAW. Een browser
@@ -35,6 +47,7 @@ demoscène; je kunt ook een foto kiezen.
 ```bash
 node --test aimbot-camera/test/core.test.mjs   # tracker, compositie, antwoorden van Claude
 node --test aimbot-camera/test/e2e.test.mjs    # hele app in Chromium, met een nagebootste iPhone
+node --test aimbot-camera/test/lock.test.mjs   # versie met login
 ```
 
 De demoscène is zelf gerenderd en opnieuw te maken met `node aimbot-camera/tools/make-scene.mjs`.
