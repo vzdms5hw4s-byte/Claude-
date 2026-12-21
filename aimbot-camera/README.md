@@ -52,3 +52,12 @@ node --test aimbot-camera/test/lock.test.mjs   # versie met login
 ```
 
 De demoscène is zelf gerenderd en opnieuw te maken met `node aimbot-camera/tools/make-scene.mjs`.
+
+## Versie met server en dashboard
+
+`server/` bevat de versie voor Vercel: eigen login per persoon, bezoekenlog (naam, tijd, toestel, IP-adres, plaats) en een dashboard op `/dashboard`.
+De inlogpagina meldt dat dit wordt bijgehouden. Foto's gaan alleen naar het dashboard als iemand zelf "Share photos" aanzet. Bezoeken vervallen na 90 dagen.
+
+- Klaarzetten: `node aimbot-camera/tools/vercel.mjs`, daarna in `out/vercel`: `vercel deploy --prod`
+- Omgevingsvariabelen op Vercel: `USERS` (JSON met naam en hash), `DASH_HASH`, `SESSION_SECRET`; plus een privé Blob-opslag
+- Test: `node --test aimbot-camera/test/server.test.mjs`

@@ -5,6 +5,7 @@ import { askClaude, rulerImage, state as ai } from './ai.js';
 import { SceneSource, PhotoSource, CameraSource } from './source.js';
 import { LOOKS, fromBlob, fromLook, toBlob } from './develop.js';
 import * as store from './store.js';
+import { onlineMenu } from './online.js';
 import { $, el, icon, canvas, wait, clamp, settings, setSetting, toast, use, inClaude } from './ui.js';
 
 const S = { src: null, view: { z: 1, cx: .5, cy: .5 }, scan: null, busy: false, hold: false, anim: null, active: true, framed: null };
@@ -195,7 +196,7 @@ const build = {
   mAspect: () => [el('h2', { textContent: 'Aspect ratio' }), ...Object.keys(RATIO).map((r) => item(r, ratio() === r, () => { setSetting(ratioKey(), r); if (S.scan) cancelScan(false); layout(); setView(1, .5, .5); S.framed = null; refresh(); fill('mAspect'); }, shape(r))), photoMode() ? null : el('hr'), photoMode() ? null : toggle('ProRAW', 'raw', icon('aperture'))].filter(Boolean),
   mLook: () => [el('h2', { textContent: 'Look for new photos' }), ...LOOKS.map((l) => item(l.name[0] + l.name.slice(1).toLowerCase(), settings.look === l.id, () => { setSetting('look', l.id); fill('mLook'); }))],
   mMore: () => { const best = el('button', { type: 'button', className: 't' }, icon('spark'), 'Claude aims', el('span', { className: 'seg', textContent: settings.best ? 'Best' : 'Fast' })); best.onclick = () => { setSetting('best', !settings.best); fill('mMore'); $('mMore').querySelector('.seg').parentNode.focus(); };
-    return [photoMode() ? null : toggle('Auto capture', 'auto'), toggle('Grid', 'grid'), toggle('Level', 'level'), photoMode() ? null : toggle('Keep the wide shot', 'wide'), inClaude() && !photoMode() ? best : null, el('hr'), act('Pick a photo', 'photo', () => $('file').click()), S.src?.kind === 'camera' ? act('Flip camera', 'flip', flip) : act('Turn on camera', 'flip', () => startCamera()), S.src?.kind !== 'scene' ? act('Demo scene', 'palm', showScene) : null, el('p', { textContent: 'ProRAW here merges 8 frames for less noise. A web page can’t reach the sensor’s own RAW file.' }), inClaude() ? el('claude-share') : null].filter(Boolean); },
+    return [photoMode() ? null : toggle('Auto capture', 'auto'), toggle('Grid', 'grid'), toggle('Level', 'level'), photoMode() ? null : toggle('Keep the wide shot', 'wide'), inClaude() && !photoMode() ? best : null, el('hr'), act('Pick a photo', 'photo', () => $('file').click()), S.src?.kind === 'camera' ? act('Flip camera', 'flip', flip) : act('Turn on camera', 'flip', () => startCamera()), S.src?.kind !== 'scene' ? act('Demo scene', 'palm', showScene) : null, ...onlineMenu(closeMenus), el('p', { textContent: 'ProRAW here merges 8 frames for less noise. A web page can’t reach the sensor’s own RAW file.' }), inClaude() ? el('claude-share') : null].filter(Boolean); },
 };
 const fill = (m) => $(m).replaceChildren(...build[m]());
 function openMenu(m, b) { const was = !$(m).hidden; closeMenus(); if (was) return; fill(m); $(m).hidden = false; $(b).setAttribute('aria-expanded', 'true'); $(m).querySelector('button')?.focus({ preventScroll: true }); }

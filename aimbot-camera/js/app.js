@@ -3,6 +3,7 @@ import { initCamera, setActive } from './camera.js';
 import { initEditor, openEditor } from './editor.js';
 import { initGallery, openGallery, lastThumb } from './gallery.js';
 import { initAI } from './ai.js';
+import { initOnline } from './online.js';
 import { $, use, inClaude, toast } from './ui.js';
 
 const screens = ['cam', 'edit', 'gal'];
@@ -17,5 +18,5 @@ const editSaved = (shot) => { go('edit'); openEditor(shot, (r) => gallery(r.save
 initEditor(); initGallery({ back: camera, edit: editSaved }); $('bRoll').onclick = () => gallery();
 if (inClaude()) { initAI(); use('downloads'); }
 initCamera(newShot).catch((e) => { console.error(e); toast('Something went wrong while starting. Reload the page.'); });
-thumb();
+thumb(); initOnline();
 document.documentElement.dataset.ready = '1';

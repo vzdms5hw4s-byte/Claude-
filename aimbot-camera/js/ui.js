@@ -19,7 +19,7 @@ let tt; export function toast(text, ms = 2600) { const t = $('toast'); t.textCon
 /** Dialoog met knoppen; geeft de waarde van de gekozen knop, of null bij annuleren. */
 export function ask({ title, text, body, acts }) {
   const d = $('dlg'); if (d.open) d.close(); return new Promise((ok) => {
-    let val = null; d.setAttribute('aria-label', title); d.replaceChildren(el('h2', { textContent: title }), text ? el('p', { textContent: text }) : null, body || null, el('div', { className: 'acts' }, ...acts.map((a) => el('button', { type: 'button', className: a.cls || '', textContent: a.label, onclick: async () => { if (a.keep) { a.keep(); return; } val = a.value; d.close(); } }))));
+    let val = null; d.setAttribute('aria-label', title); d.replaceChildren(...[el('h2', { textContent: title }), text ? el('p', { textContent: text }) : null, body || null, el('div', { className: 'acts' }, ...acts.map((a) => el('button', { type: 'button', className: a.cls || '', textContent: a.label, onclick: async () => { if (a.keep) { a.keep(); return; } val = a.value; d.close(); } })))].filter(Boolean));
     d.onclick = (e) => { if (e.target === d) d.close(); }; d.onclose = () => { d.replaceChildren(); ok(val); }; d.showModal();
   });
 }

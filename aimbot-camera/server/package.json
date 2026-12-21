@@ -1,0 +1,1 @@
+{ "name": "aimbot-camera", "private": true, "type": "module", "engines": { "node": "22.x" }, "dependencies": { "@vercel/blob": "3.0.1" } }
