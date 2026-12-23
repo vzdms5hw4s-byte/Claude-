@@ -10,13 +10,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2303101f'/%3E%3Cpath d='M3 17h6l3-9 5 17 4-12 2 4h6' fill='none' stroke='%2362c9f0' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-phase="start">
+<body data-phase="start" data-tone="">
 <main>
   <section class="cam" aria-label="Camera">
     <video id="video" playsinline muted></video>
     <canvas id="overlay" aria-hidden="true"></canvas>
     <p class="live"><b>LIVE</b><i></i><span id="hint" role="status"></span></p>
-    <button id="flip" class="round" type="button" aria-label="Wissel van camera">
+    <button id="flip" class="round" type="button" aria-label="Wissel tussen iemand anders en jezelf">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg>
     </button>
     <div class="ask">
@@ -29,16 +29,17 @@
 
   <section class="panel" aria-label="Analyse">
     <div class="readout" aria-live="polite">
-      <p id="status">Wacht op camera</p>
-      <p class="big"><strong id="word"></strong><span><b id="pct">0%</b> <small>leugenkans</small></span></p>
+      <p id="status"></p>
+      <p id="word"></p>
+      <p id="sub"></p>
       <div class="bar"><i id="bar"></i></div>
     </div>
     <canvas id="mesh" aria-hidden="true"></canvas>
-    <dl id="signals"></dl>
-    <ol id="log" aria-label="Gevonden micro-expressies"></ol>
+    <div id="stage"></div>
     <canvas id="wave" aria-hidden="true"></canvas>
-    <button id="go" class="main" type="button" disabled>Start meting</button>
-    <p class="note">Voor de lol. Micro-expressies en gedrag bewijzen niet dat iemand liegt.</p>
+    <button id="go" class="main" type="button"></button>
+    <div id="extra"></div>
+    <p class="note">Voor de lol. Ook na oefenen zit hij er geregeld naast.</p>
   </section>
 </main>
 
@@ -46,10 +47,14 @@
   <div>
     <svg viewBox="0 0 320 90" aria-hidden="true"><path d="M0 46h70l10-14 12 30 12-52 16 74 13-52 9 14h36l9-22 12 40 12-26 8 8h101"/></svg>
     <h1>Leugendetector</h1>
-    <p>Richt je camera op iemand, stel een vraag en kijk wat micro-expressies, ogen, hoofd en stem verraden.</p>
-    <button id="open" class="main" type="button">Camera aan</button>
+    <p>Iedereen liegt anders. Daarom leert de app eerst hoe iemand reageert bij een leugen. Daarna stel jij de vragen.</p>
+    <div class="pick">
+      <button class="main" type="button" data-mode="ander">Test iemand anders</button>
+      <button class="main ghost" type="button" data-mode="zelf">Test mezelf</button>
+    </div>
+    <p id="loading" role="status"></p>
     <p id="error" role="alert"></p>
-    <p class="note">Voor de lol, geen echt bewijs. Beeld en geluid blijven op je toestel.</p>
+    <p class="note">Voor de lol, geen bewijs. Beeld en geluid blijven op je toestel.</p>
   </div>
 </section>
 <script type="module" src="app.js"></script>
