@@ -241,7 +241,7 @@ function updateText(t) {
   const left = Math.max(0, Math.ceil((MEASURE_MS - analyser.m.ms) / 1000));
   const pct = Math.round(shown * 100);
   const cal = Math.round(analyser.calibration * 100);
-  const key = [phase, lost, left, pct, cal, analyser.m.events.length, analyser.m.blinks, analyser.m.awayCount].join();
+  const key = [phase, lost, left, pct, cal, analyser.ready, analyser.m.events.length, analyser.m.blinks, analyser.m.awayCount].join();
   if (key === textKey) return;
   textKey = key;
 
