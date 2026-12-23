@@ -30,7 +30,7 @@ const analyser = new Analyser();
 let landmarker, stream, audio, facing = 'environment', mirrored = false;
 let phase = 'start';          // start, laden, live, meten, klaar
 let edges = null, faceSeen = 0, flash = null, shown = 0, result = null;
-let samples = [], lastSample = 0, voiceUntil = 0, spin = 0, question = 0, looping = false;
+let samples = [], lastSample = 0, voiceUntil = 0, spin = 0, question = 0, looping = false, errors = 0;
 
 function setPhase(p) {
   phase = p;
@@ -61,14 +61,40 @@ async function download(report) {
   return { wasm: URL.createObjectURL(wasm), model: new Uint8Array(await model.arrayBuffer()) };
 }
 
+const limit = (promise, ms, what) => Promise.race([
+  promise,
+  new Promise((_, no) => { setTimeout(() => no(Object.assign(new Error(what), { name: 'StartError' })), ms); }),
+]);
+
+async function startTracker(files, wasmBinaryPath, retry = '') {
+  const tracker = await FaceLandmarker.createFromOptions(
+    { wasmLoaderPath: new URL(`vendor/vision_wasm_internal.js${retry}`, location.href).href, wasmBinaryPath },
+    {
+      // Een eigen canvas: MediaPipe kiest anders een OffscreenCanvas, en die heeft in WebKit niet altijd WebGL.
+      canvas: document.createElement('canvas'),
+      baseOptions: { modelAssetBuffer: files.model.slice(), delegate: 'CPU' },
+      runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+    },
+  );
+  // Proefbeeld: zo blijkt nu al dat herkennen werkt, en niet pas tijdens het meten.
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 64;
+  probe.getContext('2d').fillRect(0, 0, 64, 64);
+  tracker.detectForVideo(probe, performance.now());
+  return tracker;
+}
+
 async function loadModel(report) {
-  const files = await download(report);
-  const fileset = { wasmLoaderPath: new URL('vendor/vision_wasm_internal.js', location.href).href, wasmBinaryPath: files.wasm };
-  const make = (delegate) => FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetBuffer: files.model.slice(), delegate },
-    runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
-  });
-  try { return await make('GPU'); } catch { return make('CPU'); }
+  const files = await download((p) => report(`Laden ${Math.round(p * 100)}%`));
+  report('Herkenning starten');
+  try {
+    return await limit(startTracker(files, files.wasm), 15000, 'start 1 duurt te lang');
+  } catch (e) {
+    console.warn('Eerste start mislukt', e);
+    report('Herkenning starten, poging 2');
+    // Ander adres, anders wacht de browser opnieuw op hetzelfde vastgelopen verzoek.
+    return await limit(startTracker(files, new URL(`${FILES.wasm[0]}?2`, location.href).href, '?2'), 30000, 'start 2 duurt te lang');
+  }
 }
 
 /* Camera en microfoon */
@@ -122,7 +148,7 @@ const reason = (e) => ({
   NotAllowedError: 'De camera is geblokkeerd. Sta camera en microfoon toe bij de site-instellingen van je browser.',
   NotFoundError: 'Er is geen camera gevonden op dit toestel.',
   NotReadableError: 'De camera is al in gebruik. Sluit andere apps die de camera gebruiken.',
-}[e.name] || 'Laden is mislukt. Controleer je internetverbinding.');
+}[e.name] || `Starten is mislukt. Probeer het opnieuw of open de pagina in Safari of Chrome. (${e.message || 'bestand niet geladen'})`);
 
 $('open').onclick = async () => {
   if (!navigator.mediaDevices?.getUserMedia) return fail('Deze browser geeft geen toegang tot de camera. Open de pagina via https in Safari of Chrome.');
@@ -137,7 +163,7 @@ $('open').onclick = async () => {
     stream = await openStream(true);
     listen(stream);
     await showVideo(stream);
-    landmarker ??= await loadModel((p) => { btn.textContent = `Laden ${Math.round(p * 100)}%`; });
+    landmarker ??= await loadModel((text) => { if (stream) btn.textContent = text; });
     if (!stream) return;
     analyser.recalibrate();
     setPhase('live');
@@ -204,7 +230,12 @@ function frame() {
   nextFrame();
   if (phase === 'start' || !landmarker || video.readyState < 2) return;
   const t = performance.now();
-  const res = landmarker.detectForVideo(video, t);
+  let res;
+  try { res = landmarker.detectForVideo(video, t); errors = 0; } catch (e) {
+    console.error(e);
+    if (++errors >= 10) { errors = 0; landmarker = null; fail(reason(e)); }
+    return;
+  }
   const face = res.faceLandmarks[0];
   const sound = hear();
   if (sound.hz) voiceUntil = t + 250;
