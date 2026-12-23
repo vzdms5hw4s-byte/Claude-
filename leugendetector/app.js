@@ -95,7 +95,7 @@ const SCREENS = {
     const rows = r.signals.slice(0, 4).map((s, i) => `<div style="--i:${i}"><dt>${s.label}</dt><dd>${show(s.id)}</dd><span><i style="left:${Math.round(100 / (1 + Math.exp(-s.value * 2.5)))}%"></i></span></div>`).join('');
     const seenMicro = r.info.micro.map((m) => m.label).filter((l, i, a) => a.indexOf(l) === i).slice(0, 2);
     return {
-      status: S.asks.length > 1 ? `Uitslag na ${S.asks.length} keer vragen` : 'Uitslag', word: r.word,
+      status: S.asks.length > 1 ? `Uitslag na ${S.asks.length} keer vragen` : 'Uitslag', word: r.ready ? r.word : 'Even wegen',
       stage: `<div class="ends"><p><span>eerlijk</span><span>leugen</span></p></div><dl class="rows">${rows}</dl>
         ${seenMicro.length ? `<p>Gezien: ${seenMicro.join(', ').toLowerCase()}.</p>` : ''}
         <div class="truth">${S.learned ? `<p>Onthouden, bedankt.</p>` : '<p>Wat was het echt?</p><button type="button" data-do="was-eerlijk">Eerlijk</button><button type="button" data-do="was-leugen">Leugen</button>'}</div>`,
@@ -122,7 +122,7 @@ function show(id) {
 
 function render() {
   document.body.dataset.phase = S.phase;
-  document.body.dataset.tone = S.phase === 'uitslag' ? S.result.id : S.round && S.phase !== 'geleerd' ? (cue().lie ? 'lie' : 'truth') : '';
+  document.body.dataset.tone = S.phase === 'uitslag' ? (S.result.ready ? S.result.id : '') : S.round && S.phase !== 'geleerd' ? (cue().lie ? 'lie' : 'truth') : '';
   if (S.phase === 'start') return;
   const v = SCREENS[S.phase]();
   $('status').textContent = v.status;
@@ -149,14 +149,15 @@ function render() {
 function reveal() {
   clearInterval(timer);
   const { result } = S, put = (p) => { $('sub').innerHTML = `<b>${Math.round(p * 100)}%</b> kans op een leugen`; $('bar').style.width = `${p * 100}%`; };
-  if (still || result.shown) return put(result.chance);
-  result.shown = true;
+  if (result.ready) return put(result.chance);
+  const done = () => { clearInterval(timer); result.ready = true; if (S.result === result && S.phase === 'uitslag') { $('word').textContent = result.word; document.body.dataset.tone = result.id; put(result.chance); } };
+  if (still) return done();
   const rows = result.signals.slice(0, 4).map((s) => s.value);
   let n = 0;
   put(0.5);
   timer = setInterval(() => {
     n++;
-    if (n >= rows.length) { clearInterval(timer); return put(result.chance); }
+    if (n >= rows.length) return done();
     put(1 / (1 + Math.exp(-rows.slice(0, n).reduce((a, b) => a + b, 0))));
   }, 280);
 }
@@ -244,6 +245,7 @@ function learn(lie) {
   if (result.id === 'unsure') real.doubt++; else if ((result.id === 'lie') === lie) real.right++; else real.wrong++;
   person.samples.push(...asks.map((x) => ({ lie, group: `echt ${Date.now()}`, x })));
   people.save();
+  result.ready = true;
   go('uitslag', { learned: true });
 }
 
@@ -381,7 +383,7 @@ function tick(t, now = false) {
 
 function paint(t) {
   const { tone } = document.body.dataset, face = seen?.face, { mirrored } = cam.state;
-  const label = S.phase === 'uitslag' ? { text: S.result.word, tone } : flash && t < flash.until ? { text: flash.text, tone: 'unsure' } : null;
+  const label = S.phase === 'uitslag' && S.result.ready ? { text: S.result.word, tone } : flash && t < flash.until ? { text: flash.text, tone: 'unsure' } : null;
   drawFace($('overlay'), cam.video, face, { t, tone, mirrored, label });
   drawMesh($('mesh'), cam.video, face, { t, tone, mirrored, yaw: seen?.frame.yaw, progress: S.round ? S.round.at / S.round.trials.length : 0 });
   if (S.trial) drawWave($('wave'), track.env, { from: S.trial.tap - 1500, to: Math.max(S.trial.tap + 4500, t), answer: S.trial.answer, micro: S.trial.found, tone });
