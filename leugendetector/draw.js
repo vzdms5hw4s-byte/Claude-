@@ -1,4 +1,6 @@
 // Alles wat op de canvassen komt: het gezicht over de camera, het net in de cirkel en de geluidsband.
+import { voiceFloor } from './signals.js';
+
 export const COLORS = { '': '#62c9f0', lie: '#ff5a5f', truth: '#45d49a', unsure: '#f0b750' };
 const INK = '#f1f7fc', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -97,8 +99,10 @@ export function drawWave(canvas, env, { from, to, answer, micro, tone }) {
   }
   const peak = new Float32Array(bars);
   for (const e of env) { const i = Math.floor((x(e.t) / w) * bars); if (i >= 0 && i < bars) peak[i] = Math.max(peak[i], e.rms); }
+  // Schaalt mee, zodat ook een zachte microfoon zichtbaar iets hoort.
+  const top = Math.max(4 * voiceFloor(env), ...peak);
   c.fillStyle = '#4fa3c4';
-  peak.forEach((v, i) => { if (!v) return; const a = Math.max(1, Math.tanh(v * 9) * (h / 2 - 4)); c.fillRect((i * w) / bars, mid - a, 2, a * 2); });
+  peak.forEach((v, i) => { if (!v) return; const a = Math.max(1, (v / top) ** 0.7 * (h / 2 - 4)); c.fillRect((i * w) / bars, mid - a, 2, a * 2); });
   c.fillStyle = COLORS.unsure;
   for (const m of micro ?? []) c.fillRect(x(m.t) - 1, 0, 2, h);
 }

@@ -7,7 +7,12 @@
 const REST = 2200;        // zo lang vóór de vraag kijken we hoe iemand er in rust bij zit
 const TAIL = 1300;        // zo lang na het antwoord kijken we door
 export const SETTLE = TAIL + 150;
+const DOUBT = 2500;       // en zo lang als het antwoord niet zeker is
 export const PATIENCE = 7000;
+// clear: hoeveel harder dan de achtergrond een stem is die op zichzelf al duidelijk is.
+// faint: hoeveel het geluid minstens opkomt als de mond beweegt. mouth: hoeveel meer de mond beweegt dan in rust. lead: van eerste
+// mondbeweging tot stem in ms, slack: hoeveel dat mag schelen. rival: wanneer een eerder moment sterk genoeg is.
+export const VOICE = { clear: 2.5, faint: 1.5, lead: 220, slack: 140, mouth: 2, rival: 0.35 };
 const MICRO = [50, 500];  // korter is ruis, langer is een gewone uitdrukking
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -23,8 +28,9 @@ const between = (list, from, to) => list.filter((f) => f.t >= from && f.t <= to)
 
 /* Geluid */
 
-// Een stem op een meter afstand is zacht. De drempel volgt daarom de achtergrond in plaats van een vaste waarde.
-export const voiceFloor = (env) => Math.max(0.0015, 3.5 * quantile(env.map((e) => e.rms), 0.2));
+// De drempel volgt de achtergrond. Een vaste drempel kan niet: een gewone stem op een meter afstand geeft
+// op een telefoon maar zo'n 0,002, en dat verschilt ook nog per toestel.
+export const voiceFloor = (env) => Math.max(0.0003, VOICE.clear * quantile(env.map((e) => e.rms), 0.2));
 
 // Stukken waarin iemand praat. Na een harde stem ligt de drempel even hoger, anders telt de galm mee.
 export function voiceSegments(env, floor = voiceFloor(env)) {
@@ -67,42 +73,100 @@ export function pitchOf(buf, rate, floor = 0.003) {
 
 /* Wie praat er, en wanneer */
 
-function mouthShift(frames, from, to) {
-  const f = between(frames, from, to);
-  if (f.length < 3) return 0;
-  const range = (k) => quantile(f.map((x) => x[k]), 0.95) - quantile(f.map((x) => x[k]), 0.05);
-  return range('gap') + 0.5 * range('width');
+// Hoeveel de mond beweegt rond elk beeld. Eerst licht gemiddeld, want de meetpunten trillen een beetje.
+function mouthMotion(frames, reach) {
+  const near = (list, ms) => {
+    let a = 0, b = 0;
+    return list.map((f) => {
+      while (list[a].t < f.t - ms) a++;
+      while (b < list.length && list[b].t <= f.t + ms) b++;
+      return list.slice(a, b);
+    });
+  };
+  const calm = near(frames, 40).map((w, i) => ({ t: frames[i].t, gap: mean(w.map((f) => f.gap)), width: mean(w.map((f) => f.width)) }));
+  const range = (w, k) => { const v = w.map((f) => f[k]); return Math.max(...v) - Math.min(...v); };
+  return near(calm, reach).map((w, i) => ({ t: calm[i].t, v: w.length < 3 ? 0 : range(w, 'gap') + 0.5 * range(w, 'width') }));
 }
 
-// Zonder microfoon geldt een bewegende mond als praten.
-function mouthSegments(frames, need) {
-  const out = [];
-  for (const f of frames) {
-    if (mouthShift(frames, f.t - 120, f.t + 120) < need * 0.7) continue;
+// Stukken waarin de mond duidelijk meer beweegt dan in rust.
+function mouthSegments(frames, tap) {
+  const moved = mouthMotion(frames, 120), out = [];
+  const need = clamp(VOICE.mouth * median(moved.filter((m) => m.t < tap - 600).map((m) => m.v)), 0.012, 0.045);
+  for (const { t, v } of moved) {
+    if (v < need) continue;
     const seg = out.at(-1);
-    if (seg && f.t - seg.to < 200) seg.to = f.t; else out.push({ from: f.t, to: f.t });
+    if (seg && t - seg.to < 200) { seg.to = t; seg.peak = Math.max(seg.peak, v); } else out.push({ from: t, to: t, peak: v });
   }
-  return out.filter((s) => s.to - s.from >= 100);
+  return out.filter((s) => s.to - s.from >= 130);
 }
 
-// Zoekt het antwoord: de eerste stem waarbij de mond in beeld meebeweegt. Stemmen van anderen vallen zo af.
-// tap = moment van de tik. reading = leestijd als de ander de vraag zelf leest, 0 als hij is voorgelezen.
-export function findAnswer(track, tap, { reading = 0, mic = true } = {}) {
-  const frames = between(track.frames, tap - REST, Infinity);
-  const still = [];
-  for (let t = tap - REST; t < tap - 700; t += 250) still.push(mouthShift(frames, t, t + 700));
-  const need = clamp(1.6 * median(still), 0.014, 0.05);
-  const segs = mic ? voiceSegments(between(track.env, tap - REST, Infinity)) : mouthSegments(frames, need);
-  const moves = (s) => !mic || mouthShift(frames, s.from - 250, Math.min(s.from + 450, s.to + 150)) >= need;
-  const i = segs.findIndex((s) => s.from >= tap - (reading ? -100 : 500) && moves(s));
-  if (i < 0) return null;
-  const { from } = segs[i];
-  let { to } = segs[i];
-  for (const s of segs.slice(i + 1)) { if (s.from - to < 800 && moves(s)) to = s.to; else break; }
-  let asked = tap + reading;
-  if (!reading && mic && segs[i - 1]?.to > tap - 1000) asked = segs[i - 1].to;
-  return { asked: Math.min(asked, from - 150), from, to };
+// Komt het geluid op terwijl deze mond beweegt? Zo is ook een zachte stem in een rumoerige kamer te vinden.
+function voiceUnder(lips, env, since) {
+  const before = between(env, Math.max(lips.from - 600, since), lips.from - 40).map((e) => e.rms);
+  const part = between(env, lips.from - 40, lips.to + 60);
+  if (before.length < 8 || part.length < 8) return null;
+  const level = part.map((_, i) => { const w = part.slice(Math.max(0, i - 2), i + 3); return Math.sqrt(mean(w.map((e) => e.rms ** 2))); });
+  const base = Math.max(median(before), 1e-5), top = Math.max(...level);
+  if (top < VOICE.faint * base) return null;
+  // Het begin ligt halverwege de stijging, teruggezocht vanaf het hardste punt.
+  const half = Math.sqrt(base * top), loud = (i) => level[i] >= half;
+  let i = level.indexOf(top), k = i;
+  for (let n = i; n >= 0 && i - n <= 8; n--) if (loud(n)) i = n;
+  for (let n = k; n < level.length && n - k <= 12; n++) if (loud(n)) k = n;
+  return { from: part[i].t, to: part[k].t, top, clear: top > 4 * base };
 }
+
+// Einde van de voorgelezen vraag: het laatste moment waarop de vraagsteller, dicht bij de telefoon, nog hard klinkt.
+function questionEnd(env, tap, before) {
+  const part = between(env, tap - 1500, Math.min(tap + 100, before - 60));
+  const loud = quantile(part.map((e) => e.rms), 0.9);
+  if (loud < 2 * voiceFloor(env)) return tap - 150;
+  return part.findLast((e) => e.rms > 0.25 * loud).t;
+}
+
+// Zoekt het antwoord. Een stem telt alleen als de mond in beeld meebeweegt, zo vallen stemmen van anderen af.
+// tap = moment van de tik. reading = leestijd als de ander de vraag zelf leest, 0 als hij is voorgelezen.
+// tapped = moment waarop iemand het antwoord aantikte. Dat is de uitweg als er niets te horen of te zien was.
+export function findAnswer(track, tap, { reading = 0, mic = true, tapped = 0 } = {}) {
+  const frames = between(track.frames, tap - REST, Infinity), env = mic ? between(track.env, tap - REST, Infinity) : [];
+  const first = tap + (reading ? 100 : -500), since = reading ? tap - REST : tap + 50;   // de vraag zelf is geen achtergrond
+  const inTime = (t) => t >= first && !(tapped && (reading ? t > tapped + 300 : t > tapped + 100 || t < tapped - 1500));
+  const lips = mouthSegments(frames, tap).filter((m) => inTime(m.from + VOICE.lead));
+  const voices = voiceSegments(env).filter((s) => inTime(s.from));
+  const peak = (from, to) => Math.max(0, ...between(env, from, to).map((e) => e.rms));
+  const answer = (a) => ({ ...a, to: Math.max(a.to, a.from + 80), asked: Math.min(reading ? tap + reading : questionEnd(env, tap, a.from), a.from - 150) });
+
+  // 1. Geluid en mond samen. Van alle momenten telt het eerste dat bijna zo sterk is als het sterkste.
+  const both = [];
+  for (const m of lips) {
+    const v = voiceUnder(m, env, since), guess = m.from + VOICE.lead;
+    if (!v) continue;
+    const s = v.clear && voices.find((x) => x.from > m.from - 100 && x.from < m.to + 50 && peak(x.from, x.from + 200) > 0.3 * v.top);
+    const from = s ? s.from : v.clear ? v.from : clamp(v.from, guess - VOICE.slack, guess + VOICE.slack);
+    // Woorden die binnen dezelfde mondbeweging volgen, horen bij hetzelfde antwoord.
+    const to = s ? voices.filter((x) => x.from >= s.from && x.from < m.to + 50).reduce((end, x) => (x.from - end < 800 ? Math.max(end, x.to) : end), s.to) : v.to;
+    if (from >= first) both.push({ from, to, by: 'voice', clear: v.clear, sure: true, score: v.top * m.peak });
+  }
+  if (both.length) {
+    const best = Math.max(...both.map((b) => b.score)), good = both.filter((b) => b.score >= VOICE.rival * best);
+    let { to } = good[0];
+    for (const b of good) if (b.from - to < 800) to = Math.max(to, b.to);   // "eh... nee" is één antwoord
+    return answer({ ...good[0], to });
+  }
+  // 2. Een duidelijke stem terwijl de mond maar een klein beetje beweegt.
+  const wide = mouthMotion(frames, 350), some = clamp(1.6 * median(wide.filter((m) => m.t < tap - 700).map((m) => m.v)), 0.014, 0.045);
+  const mumbled = voices.filter((s) => wide.some((w) => w.t > s.from - 60 && w.t < s.from + 260 && w.v >= some));
+  if (mumbled.length) return answer({ ...mumbled[0], by: 'voice', clear: true, sure: false });
+  // 3. Aangetikt. Wie de vraag stelde, tikt zelf ook iets later dan het antwoord.
+  if (tapped) { const at = reading ? tapped : tapped - 250; return answer({ from: at, to: at, by: 'tap', clear: false, sure: true }); }
+  // 4. Zonder microfoon moet de mond het alleen doen. Met microfoon niet: een glimlach of slikken is geen antwoord.
+  if (mic || !lips.length) return null;
+  const m = lips.reduce((a, b) => (b.peak > 1.5 * a.peak ? b : a));
+  return answer({ from: m.from + VOICE.lead, to: m.to, by: 'mouth', clear: false, sure: false });
+}
+
+// Is het antwoord binnen? Daarna kijken we nog even door. Bij twijfel wachten we langer op iets beters.
+export const settled = (answer, t) => t - answer.to > (answer.sure ? SETTLE : DOUBT);
 
 /* Gezicht */
 
@@ -204,13 +268,13 @@ export function measure(track, tap, answer) {
   const turn = (a, b) => Math.hypot(a.yaw - b.yaw, a.pitch - b.pitch);
   const strain = (a, b) => (open(a.t) ? UPPER.reduce((s, k) => s + Math.abs((a.b[k] || 0) - (b.b[k] || 0)), 0) : 0);
   const smile = (f) => pair(f.b, 'mouthSmile'), press = GROUPS.find((g) => g.id === 'lips').get;
-  const tones = track.hz.filter((h) => h.hz && h.t >= answer.from && h.t <= answer.to + 40).map((h) => 12 * Math.log2(h.hz / 100));
+  const tones = !answer.clear ? [] : track.hz.filter((h) => h.hz && h.t >= answer.from && h.t <= answer.to + 40).map((h) => 12 * Math.log2(h.hz / 100));
 
   const latency = answer.from - answer.asked, dur = Math.max(80, answer.to - answer.from);
   return {
     x: {
       latency: Math.log(latency / 1000),
-      dur: Math.log(dur / 1000),
+      dur: answer.clear ? Math.log(dur / 1000) : null,
       pitch: tones.length >= 3 ? median(tones) : null,
       blink: count / sec,
       gaze: Math.log(1 + away),

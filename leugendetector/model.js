@@ -54,7 +54,7 @@ function parts(weights, x) {
 }
 const total = (weights, x) => sum(parts(weights, x).map((p) => p.value));
 
-// Voorspelt elk antwoord met een model dat die vraag nooit heeft gezien.
+// Voorspelt elk antwoord met een model dat dit antwoord en zijn tegenhanger nooit heeft gezien.
 function holdOut(samples, o) {
   const groups = [...new Set(samples.map((s) => s.group))];
   return groups.flatMap((g) => {

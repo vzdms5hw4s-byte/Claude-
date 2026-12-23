@@ -49,14 +49,25 @@ function listen(tracks) {
   if (!tracks.length || !audio) return;
   audio.node = audio.ctx.createAnalyser();
   audio.node.fftSize = 8192;
-  audio.ctx.createMediaStreamSource(new MediaStream(tracks)).connect(audio.node);
+  // Alleen het gebied van de stem. Zo tellen gebrom, wind en gerommel aan de telefoon niet mee.
+  const low = audio.ctx.createBiquadFilter(), high = audio.ctx.createBiquadFilter();
+  low.type = 'highpass'; low.frequency.value = 120;
+  high.type = 'lowpass'; high.frequency.value = 4000;
+  audio.ctx.createMediaStreamSource(new MediaStream(tracks)).connect(low).connect(high).connect(audio.node);
+  audio.ctx.resume().catch(() => {});   // iOS zet het geluid soms stil op het moment dat de microfoon aangaat
   audio.buf = new Float32Array(audio.node.fftSize);
   audio.last = performance.now();
+  audio.live = false;
 }
 
 // Vult het geluid sinds de vorige keer aan, in stukjes van 10 ms. Zo kost een traag beeld geen geluid.
 export function hear(t, track) {
-  if (!audio?.node || audio.ctx.state !== 'running') return;
+  if (!audio?.node) return;
+  if (audio.ctx.state !== 'running') {   // bijvoorbeeld na een telefoontje
+    state.mic = false;
+    if (t - audio.last > 1000) { audio.last = t; audio.ctx.resume().catch(() => {}); }
+    return;
+  }
   const { node, buf, ctx } = audio, hop = Math.round(ctx.sampleRate / 100);
   node.getFloatTimeDomainData(buf);
   const n = Math.min(Math.floor(buf.length / hop), Math.round((t - audio.last) / 10));
@@ -71,7 +82,8 @@ export function hear(t, track) {
     loud = Math.max(loud, rms);
     track.env.push({ t: t - k * 10, rms });
   }
-  if (loud > 0) state.mic = true;
+  audio.live ||= loud > 0;
+  state.mic = audio.live;
   if (!(t - audio.checked < 500)) { audio.checked = t; audio.floor = voiceFloor(track.env); }
   if (loud > audio.floor) track.hz.push({ t: t - 20, hz: pitchOf(buf.subarray(buf.length - 2048), ctx.sampleRate, audio.floor) });
 }

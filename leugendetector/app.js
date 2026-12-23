@@ -1,5 +1,6 @@
 // Het verloop: kiezen wie je test, oefenen, vragen stellen, uitslag, en leren van wat het echt was.
-import { PATIENCE, SETTLE, blinks, findAnswer, measure, microExpressions } from './signals.js';
+import { PATIENCE, blinks, findAnswer, measure, microExpressions, settled } from './signals.js';
+import { FACTS, QUESTIONS, bag, makeRound } from './questions.js';
 import { fit, judge, tells } from './model.js';
 import { loadTracker, look } from './tracker.js';
 import { drawFace, drawMesh, drawWave } from './draw.js';
@@ -8,22 +9,11 @@ import * as people from './people.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nl = (v, digits) => v.toFixed(digits).replace('.', ',');
 
-// Oefenvragen: korte feiten waarop iedereen meteen ja of nee weet.
-const FACTS = [
-  'Heb je vandaag al gegeten?', 'Heb je een huisdier?', 'Ben je ouder dan dertig?', 'Heb je een broer?',
-  'Draag je nu een bril?', 'Drink je koffie?', 'Heb je een rijbewijs?', 'Ben je nu binnen?',
-  'Heb je nu sokken aan?', 'Is je haar bruin?', 'Ben je linkshandig?', 'Woon je in een flat?',
-];
-const QUESTIONS = [
-  'Heb jij het laatste koekje gepakt?', 'Heb je ooit een cadeau doorgegeven?', 'Heb je je ooit ziek gemeld zonder ziek te zijn?',
-  'Deed je ooit alsof je een berichtje niet zag?', 'Heb je ooit gelogen over wat iets kostte?', 'Vond je je laatste cadeau echt mooi?',
-  'Heb je stiekem een serie verder gekeken?', 'Heb je weleens in iemands telefoon gekeken?', 'Ben je nu verliefd?', 'Heb je vandaag al gelogen?',
-];
+// Nooit twee keer dezelfde vraag, tot de hele lijst is geweest.
+const nextFact = bag(FACTS, 'feit'), nextQuestion = bag(QUESTIONS, 'echt');
 
 const S = { phase: 'start', mode: 'ander', person: null, model: null, round: null, trial: null, asks: [], result: null, question: '', typed: false, note: '', learned: null };
 const track = { frames: [], env: [], hz: [] };
@@ -33,6 +23,7 @@ let tracker = null, seen = null, seenAt = -1e9, errors = 0, looping = false, fla
 
 const self = () => S.mode === 'zelf';
 const cue = () => S.round?.trials[S.round.at];
+const kept = () => S.typed || S.asks.length > 0;   // een eigen vraag, of een die je expres nog eens stelt
 const askLabel = () => (self() ? 'Toon de vraag' : 'Vraag gesteld');
 const chips = (list) => `<ul class="tells">${list.map((t) => `<li>${esc(t.text)}</li>`).join('')}</ul>`;
 
@@ -71,11 +62,8 @@ const SCREENS = {
   },
   luister() {
     const base = S.round ? SCREENS.oefen() : { word: S.person.name, sub: '', extra: '<button type="button" data-do="stoppen">Stoppen</button>' };
-    const heard = S.trial?.answer;
-    return {
-      ...base, wait: true, status: heard ? 'Nog even kijken' : 'Luistert', go: heard ? 'Antwoord gehoord' : self() ? 'Antwoord nu hardop' : 'Wacht op het antwoord',
-      stage: line(heard ? (self() ? 'Kijk nog even in de camera.' : 'Houd de camera nog even stil.') : 'Hardop, met ja of nee.'),
-    };
+    if (S.trial?.answer?.sure) return { ...base, wait: true, status: 'Nog even kijken', go: 'Antwoord binnen', stage: line(self() ? 'Kijk nog even in de camera.' : 'Houd de camera nog even stil.') };
+    return { ...base, status: 'Luistert', go: 'Antwoord gegeven', tap: self(), stage: line(self() ? 'Zeg het hardop. Tikken mag ook.' : 'Hoort de app het antwoord niet? Tik dan zelf.') };
   },
   genoteerd() {
     return { ...SCREENS.oefen(), status: 'Reactietijd', word: `${nl(S.learned.latency / 1000, 2)} s`, sub: S.learned.micro.map((m) => m.label).slice(0, 1).join(''), stage: line('De volgende vraag komt eraan.'), go: 'Gemeten', wait: true };
@@ -91,7 +79,7 @@ const SCREENS = {
     };
   },
   uitslag() {
-    const r = S.result, sure = r.chance < 0.25 || r.chance > 0.75;
+    const r = S.result;
     const rows = r.signals.slice(0, 4).map((s, i) => `<div style="--i:${i}"><dt>${s.label}</dt><dd>${show(s.id)}</dd><span><i style="left:${Math.round(100 / (1 + Math.exp(-s.value * 2.5)))}%"></i></span></div>`).join('');
     const seenMicro = r.info.micro.map((m) => m.label).filter((l, i, a) => a.indexOf(l) === i).slice(0, 2);
     return {
@@ -99,8 +87,7 @@ const SCREENS = {
       stage: `<div class="ends"><p><span>eerlijk</span><span>leugen</span></p></div><dl class="rows">${rows}</dl>
         ${seenMicro.length ? `<p>Gezien: ${seenMicro.join(', ').toLowerCase()}.</p>` : ''}
         <div class="truth">${S.learned ? `<p>Onthouden, bedankt.</p>` : '<p>Wat was het echt?</p><button type="button" data-do="was-eerlijk">Eerlijk</button><button type="button" data-do="was-leugen">Leugen</button>'}</div>`,
-      go: sure || S.learned ? 'Volgende vraag' : 'Vraag het nog eens',
-      extra: S.learned ? '' : `<button type="button" data-do="${sure ? 'nogeens' : 'volgende'}">${sure ? 'Vraag het nog eens' : 'Volgende vraag'}</button>`,
+      go: 'Volgende vraag', extra: S.learned ? '' : '<button type="button" data-do="nogeens">Vraag het nog eens</button>',
     };
   },
 };
@@ -132,14 +119,15 @@ function render() {
   $('extra').innerHTML = v.extra;
   $('go').textContent = v.go;
   $('go').dataset.wait = v.wait ? '1' : '';
+  $('go').hidden = !!v.tap;
+  $('answers').hidden = !v.tap;
   const own = S.phase === 'thuis' && !!S.model, hidden = self() && (S.phase === 'oefen' || own);
   const box = $('question');
   box.parentElement.hidden = ['geleerd'].includes(S.phase) || (S.phase === 'thuis' && !S.model);
-  box.parentElement.style.display = box.parentElement.hidden ? 'none' : '';
   box.readOnly = !own;
   box.value = hidden && !S.typed ? '' : S.question;
   box.placeholder = S.phase === 'oefen' ? 'De vraag komt als je tikt' : S.asks.length ? 'Dezelfde vraag als net' : 'Verrassingsvraag. Of typ er zelf een.';
-  $('next').style.display = own && !self() ? '' : 'none';
+  $('next').hidden = !own || self();
   grow();
   if (S.phase === 'uitslag') reveal();
   tick(performance.now(), true);
@@ -169,30 +157,25 @@ function go(phase, change = {}) { Object.assign(S, { note: '' }, change, { phase
 function home(change = {}) {
   clearTimeout(timer);
   S.model = S.person ? fit(S.person.samples) : null;
-  go('thuis', { round: null, trial: null, asks: [], result: null, learned: null, typed: false, question: self() ? '' : other(QUESTIONS), ...change });
+  // Lees je de vraag zelf, dan blijft hij geheim tot je tikt.
+  go('thuis', { round: null, trial: null, asks: [], result: null, learned: null, typed: false, question: S.model && !self() ? nextQuestion() : '', ...change });
 }
-const other = (list) => pick(list.filter((q) => q !== S.question));
 
 function startRound() {
   if (!S.person) S.person = people.add(S.mode, $('name')?.value.trim() || (self() ? 'Ikzelf' : `Persoon ${people.list(S.mode).length + 1}`));
-  // Elke vraag komt twee keer: één keer eerlijk en één keer gelogen. Zo ligt een verschil niet aan de vraag.
-  const used = (q) => S.person.samples.filter((s) => s.group === q).length;
-  const six = shuffle(FACTS).sort((a, b) => used(a) - used(b)).slice(0, 6);
-  const first = shuffle(six.map((q, i) => ({ q, lie: i % 2 === 0 })));
-  let second;
-  do second = shuffle(first.map((c) => ({ q: c.q, lie: !c.lie }))); while (second[0].q === first[5].q);
-  S.round = { trials: [{ q: 'Ben je er klaar voor?', lie: false, warmup: true }, ...first, ...second], at: 0 };
-  go('oefen', { question: S.round.trials[0].q, asks: [], result: null });
+  S.round = { trials: makeRound(nextFact, Date.now()), at: 0 };
+  go('oefen', { question: cue().q, asks: [], typed: false, result: null });
 }
 
 function askNow(t) {
-  if (!S.round && self()) {
-    S.typed = $('question').value.trim() !== '';
-    if (S.typed) S.question = $('question').value.trim(); else if (!S.question) S.question = other(QUESTIONS);
-  } else if (!S.round) S.question = $('question').value.trim() || other(QUESTIONS);
+  if (!S.round) {
+    const own = $('question').value.trim();
+    if (own && own !== S.question) Object.assign(S, { question: own, typed: true, asks: [] });
+    S.question ||= nextQuestion();
+  }
   $('question').blur();
   const reading = self() ? 200 + 120 * S.question.split(/\s+/).length : 0;
-  S.trial = { tap: t, reading, answer: null, checked: 0, micro: 0 };
+  S.trial = { tap: t, reading, tapped: 0, answer: null, checked: 0, micro: 0 };
   go('luister');
 }
 
@@ -200,31 +183,48 @@ function follow(t) {
   const { trial } = S;
   if (S.phase !== 'luister' || !trial || t - trial.checked < 120) return;
   trial.checked = t;
-  const had = !!trial.answer;
-  trial.answer = findAnswer(track, trial.tap, { reading: trial.reading, mic: cam.state.mic });
+  const had = !!trial.answer?.sure;
+  trial.answer = findAnswer(track, trial.tap, { reading: trial.reading, mic: cam.state.mic, tapped: trial.tapped });
   const { answer } = trial;
   const found = microExpressions(track.frames, blinks(track.frames), (x) => answer && x > answer.from - 100 && x < answer.to + 120).filter((m) => m.t > trial.tap);
   if (found.length > trial.micro) flash = { text: found.at(-1).label, until: t + 1100 };
   trial.micro = found.length;
   trial.found = found;
-  if (!!answer !== had) render();
+  if (!!answer?.sure !== had) render();
   if (!answer && t - trial.tap - trial.reading > PATIENCE) {
-    const note = !cam.state.mic ? 'Geen antwoord gezien. Laat de mond duidelijk bewegen.' : self() ? 'Niets gehoord. Zeg hardop ja of nee.' : 'Geen antwoord gehoord. Laat de ander hardop ja of nee zeggen.';
-    return again(note);
+    return again('Geen antwoord gehoord.', self() ? 'Praat harder, of tik op Ja of Nee.' : 'Laat de ander harder praten, of tik zelf.');
   }
-  if (answer && (t - answer.to > SETTLE || t - trial.tap > 20000)) {
+  if (answer && (settled(answer, t) || t - trial.tap > 20000)) {
     const m = measure(track, trial.tap, answer);
-    if (m.problem) return again('Het gezicht was niet goed in beeld. Nog een keer.');
-    if (S.typed) m.x.latency = null;   // een zelfbedachte vraag hoef je niet te lezen, dus de tijd is niet te vergelijken
+    if (m.problem) return again('Het gezicht was niet goed in beeld.');
+    if (self() && kept()) m.x.latency = null;   // die vraag kende je al, dus de tijd is niet te vergelijken
     S.trial = null;
     if (S.round) noted(m); else decide(m);
   }
 }
-const again = (note) => { S.trial = null; if (S.round) go('oefen', { note }); else { go('thuis', { note }); } };
+// Mislukt? Dan komt er een andere vraag, anders blijf je op dezelfde hangen. Alleen je eigen vraag blijft staan.
+function again(what, tip = '') {
+  const stay = !S.round && kept(), note = `${what} ${tip} ${stay ? 'Probeer het nog eens.' : 'Je krijgt een andere vraag.'}`;
+  if (S.round) cue().q = nextFact();
+  const question = S.round ? cue().q : stay ? S.question : self() ? '' : nextQuestion();
+  go(S.round ? 'oefen' : 'thuis', { trial: null, note, question });
+}
+
+// Antwoord aangetikt: de uitweg als de app het niet hoort.
+let pressed = 0;
+addEventListener('pointerdown', (e) => { pressed = e.timeStamp; }, true);
+function answered(e) {
+  const { trial } = S, now = performance.now();
+  const t = [pressed, e.timeStamp].find((x) => x <= now && now - x < 1000) ?? now;
+  if (!trial || trial.answer?.sure || t - trial.tap < (trial.reading / 2 || 400)) return;   // een dubbele tik op de vorige knop telt niet
+  trial.tapped = t;
+  trial.checked = 0;
+  follow(now);
+}
 
 function noted(m) {
   const { round, person } = S, c = cue();
-  if (!c.warmup) { person.samples.push({ lie: c.lie, group: c.q, x: m.x }); people.save(); }
+  if (!c.warmup) { person.samples.push({ lie: c.lie, group: c.group, x: m.x }); people.save(); }
   go('genoteerd', { learned: m.info });
   timer = setTimeout(() => {
     if (round !== S.round) return;
@@ -252,8 +252,8 @@ function learn(lie) {
 const ACTIONS = {
   oefenen: startRound,
   vragen: () => home(),
-  volgende: () => home(),
-  stoppen: () => (S.round ? home() : home({ question: S.question, asks: S.asks })),
+  antwoord: (btn, e) => answered(e),
+  stoppen: () => (!S.round && kept() ? go('thuis', { trial: null }) : home()),
   nogeens: () => go('thuis', { result: null }),
   'was-eerlijk': () => learn(false),
   'was-leugen': () => learn(true),
@@ -264,7 +264,7 @@ const ACTIONS = {
     setTimeout(() => { if (btn.isConnected) { btn.dataset.sure = ''; btn.textContent = 'Wissen'; } }, 3000);
   },
 };
-document.querySelector('.panel').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) ACTIONS[b.dataset.do](b); });
+document.querySelector('.panel').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) ACTIONS[b.dataset.do](b, e); });
 $('extra').addEventListener('change', (e) => {
   if (e.target.id !== 'who') return;
   const p = people.list(S.mode).find((x) => x.id === e.target.value);
@@ -277,14 +277,15 @@ $('go').onclick = (e) => {
   if (S.phase === 'thuis') return S.model ? askNow(t) : startRound();
   if (S.phase === 'oefen') return askNow(t);
   if (S.phase === 'geleerd') return S.model.level === 'zwak' ? startRound() : home();
-  if (S.phase === 'uitslag') return $('go').textContent === 'Volgende vraag' ? home() : ACTIONS.nogeens();
+  if (S.phase === 'luister') return answered(e);
+  if (S.phase === 'uitslag') return home();
 };
 
 const box2 = $('question');
 const grow = () => { box2.style.height = 'auto'; box2.style.height = `${box2.scrollHeight + 2}px`; };
 box2.oninput = grow;
 box2.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); box2.blur(); } };
-$('next').onclick = () => home({ question: other(QUESTIONS) });
+$('next').onclick = () => home();
 addEventListener('resize', grow);
 
 /* Camera */
@@ -391,5 +392,5 @@ function paint(t) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (S.trial) again('De app stond even op de achtergrond. Nog een keer.'); } else cam.resume();
+  if (document.hidden) { if (S.trial) again('De app stond even op de achtergrond.'); } else cam.resume();
 });

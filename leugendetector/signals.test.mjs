@@ -110,3 +110,35 @@ test('toonhoogte klopt, stilte en ruis geven 0', () => {
   assert.equal(pitchOf(new Float32Array(2048), rate), 0);
   assert.equal(pitchOf(Float32Array.from({ length: 2048 }, () => noise() * 0.4), rate), 0);
 });
+
+test('een zachte stem en een zachte microfoon worden gehoord', () => {
+  // Gemeten in de app: stem 0,0031 tegen achtergrond 0,0012. Daarop bleef dezelfde vraag terugkomen.
+  near(findAnswer(scene({ voices: [[900, 350, 0.0031]], mouth: [[800, 500]] }), 0, { reading: 300 }).from, 900, 60);
+  const s = scene({ voices: [[900, 350, 0.02]], mouth: [[800, 500]] });
+  s.env.forEach((e) => { e.rms /= 12; });
+  near(findAnswer(s, 0, { reading: 300 }).from, 900, 40);
+});
+
+test('in een rumoerige kamer wijst de mond de stem aan', () => {
+  const s = scene({ voices: [[900, 350, 0.035]], mouth: [[800, 500]] });
+  s.env.forEach((e) => { e.rms = Math.hypot(e.rms, 0.018 * (1 + 0.4 * Math.sin(e.t / 190)) + 0.004 * noise()); });
+  const a = findAnswer(s, 0, { reading: 300 });
+  near(a.from, 900, 130);
+  assert.equal(a.by, 'voice');
+});
+
+test('alleen een bewegende mond is genoeg zonder microfoon, maar niet met', () => {
+  const s = scene({ mouth: [[800, 450]] });
+  const a = findAnswer(s, 0, { reading: 300, mic: false });
+  assert.equal(a.by, 'mouth');
+  near(a.from, 900, 130);
+  assert.equal(findAnswer(s, 0, { reading: 300 }), null, 'een glimlach is geen antwoord');
+});
+
+test('een tik telt als antwoord, maar een stem gaat voor', () => {
+  const stil = findAnswer(scene({}), 0, { reading: 300, tapped: 1000 });
+  assert.deepEqual([stil.by, stil.from], ['tap', 1000]);
+  const s = scene({ voices: [[900, 350, 0.05]], mouth: [[800, 500]] });
+  assert.equal(findAnswer(s, 0, { reading: 300, tapped: 1100 }).by, 'voice');
+  assert.equal(measure(scene({}), 0, stil).x.dur, null, 'van een tik is de lengte niet te meten');
+});
