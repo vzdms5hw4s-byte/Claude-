@@ -27,7 +27,7 @@ const POINTS = [
 const FILES = { wasm: ['vendor/vision_wasm_internal.wasm', 13793926], model: ['vendor/face_landmarker.task', 3758596] };
 
 const analyser = new Analyser();
-let landmarker, stream, audio, facing = 'user', mirrored = true;
+let landmarker, stream, audio, facing = 'environment', mirrored = false;
 let phase = 'start';          // start, laden, live, meten, klaar
 let edges = null, faceSeen = 0, flash = null, shown = 0, result = null;
 let samples = [], lastSample = 0, voiceUntil = 0, spin = 0, question = 0, looping = false;
@@ -245,7 +245,7 @@ function updateText(t) {
   if (key === textKey) return;
   textKey = key;
 
-  $('hint').textContent = done ? '' : lost ? 'Geen gezicht in beeld' : measuring ? 'Beantwoord de vraag hardop' : analyser.ready ? 'Klaar om te meten' : 'Kijk rustig in de camera';
+  $('hint').textContent = done ? '' : lost ? 'Geen gezicht in beeld' : measuring ? 'Laat de ander hardop antwoorden' : analyser.ready ? 'Klaar om te meten' : 'Richt op een gezicht en houd stil';
   $('status').textContent = done ? 'Uitslag' : measuring ? `Analyse loopt, nog ${left} s` : analyser.ready ? 'Klaar om te meten' : `IJken ${cal}%`;
   $('word').textContent = done ? result.word : '';
   $('pct').textContent = `${pct}%`;
